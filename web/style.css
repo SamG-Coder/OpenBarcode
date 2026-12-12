@@ -1272,3 +1272,38 @@ nav {
     font-size: 12px;
   }
 }
+@media (min-width: 761px) and (max-width: 1120px) {
+  nav {
+    position: static;
+    transform: none;
+    gap: 13px;
+  }
+  nav a {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .github span,
+  .github .lucide {
+    display: none;
+  }
+  .github {
+    padding: 0;
+    width: 38px;
+  }
+}
+@media (max-width: 920px) {
+  nav a svg.lucide {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  nav a {
+    font-size: 12px;
+  }
+}
+@media (max-width: 360px) {
+  nav a {
+    font-size: 11px;
+    letter-spacing: -0.3px;
+  }
+}

@@ -47,7 +47,12 @@ export function saveLayout(template) {
 export function removeLayout(id) {
   return db.delete("layouts", id);
 }
-export async function openCount(id) {
+export async function stockList() {
+  db ??= await connect();
+  return sessions();
+}
+export async function openCount(id, activate = true) {
+  db ??= await connect();
   const tx = db.transaction(
     ["history", "sessions", "rows", "expected", "prefs"],
     "readwrite",
@@ -58,7 +63,7 @@ export async function openCount(id) {
   const entries = await tx.objectStore("rows").index("session").getAll(id);
   session.changes = (await tx.objectStore("history").get(id)) || [];
   session.expected = (await tx.objectStore("expected").get(id)) || [];
-  await tx.objectStore("prefs").put(id, "active");
+  if (activate) await tx.objectStore("prefs").put(id, "active");
   await tx.done;
   return { session, entries: entries.sort((a, b) => a.seq - b.seq) };
 }

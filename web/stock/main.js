@@ -640,6 +640,11 @@ function removeExpected() {
   );
 }
 
+get("print-labels").onclick = safe(async () => {
+  await pending;
+  sessionStorage.setItem("label-source", session.id);
+  location.assign(new URL("labels/?source=stocktake", document.baseURI));
+});
 get("export").onclick = safe(async () => {
   await pending;
   const current = table.view();

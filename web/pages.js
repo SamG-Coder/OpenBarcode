@@ -35,7 +35,16 @@ export const pages = {
       "Count stock with a camera or USB barcode scanner. Save scan layouts, group items by location or batch, compare expected stock and export Excel, CSV, TSV or JSON.",
     guide: "How to run a barcode stocktake",
     body: "Choose a layout before scanning. For bins, scan the location once, then scan each item in that bin. Matching fields are counted together. Switch to the scan log to review individual entries or correct a quantity.",
-    tip: "Import expected quantities to find differences. Download Excel for a count sheet, CSV or TSV for another inventory system, or a JSON backup to reopen the count on a different device.",
+    tip: "Import expected quantities to find differences. Use Labels to print by item or quantity. Download Excel for a count sheet, CSV or TSV for another inventory system, or a JSON backup to reopen the count on a different device.",
+  },
+  labels: {
+    heading: "Label designer",
+    title: "Free Barcode Label Designer & PDF Label Printing | OpenBarcode",
+    description:
+      "Design barcode and QR labels, merge Excel or CSV data, and print stocktake labels on A4, US Letter or thermal rolls. Save templates locally.",
+    guide: "How to print barcode labels from a spreadsheet or stocktake",
+    body: "Choose a label size and orientation. Use Data to enter records, connect a stocktake, or load CSV or Excel data. Each column becomes a field. Add fields to text or a barcode and step through the records before printing.",
+    tip: "Use one label per page for a roll printer. For A4 or Letter sheets, check the margins, gaps and first unused position. Print the PDF at actual size (100%) and check one sheet before running the batch.",
   },
   "qr-code": {
     id: "qrcode",

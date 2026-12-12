@@ -822,3 +822,10 @@
     display: none;
   }
 }
+@media (max-width: 500px) {
+  .stock .heading .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}

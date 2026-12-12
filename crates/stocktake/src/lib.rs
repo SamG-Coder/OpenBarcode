@@ -1,4 +1,6 @@
-//! Inventory exports, loaded separately from the barcode engine.
+//! Inventory and label file tools, loaded separately from the barcode engine.
+mod labels;
+pub use labels::{LabelPdf, label_data};
 use rust_xlsxwriter::{Format, FormatAlign, Workbook, XlsxError};
 use serde::Deserialize;
 use std::borrow::Cow;

@@ -12,6 +12,7 @@ import {
   SquarePlus,
   ScanLine,
   LayoutGrid,
+  Tags,
   ClipboardCheck,
   Moon,
   Sun,
@@ -44,6 +45,7 @@ const icons = {
   SquarePlus,
   ScanLine,
   LayoutGrid,
+  Tags,
   ClipboardCheck,
   Moon,
   Sun,
@@ -542,7 +544,7 @@ function bind() {
     }
   };
   for (const a of document.querySelectorAll(
-    "nav a:not([data-route=stocktake])",
+    "nav a:not([data-route=stocktake]):not([data-route=labels])",
   )) {
     a.addEventListener("click", (e) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)

@@ -1,6 +1,6 @@
 # OpenBarcode
 
-[Generate a barcode](https://samg-coder.github.io/OpenBarcode/) · [Scan a file or use a camera](https://samg-coder.github.io/OpenBarcode/scan/) · [Browse the catalog](https://samg-coder.github.io/OpenBarcode/formats/) · [Run a stocktake](https://samg-coder.github.io/OpenBarcode/stocktake/)
+[Generate a barcode](https://samg-coder.github.io/OpenBarcode/) · [Scan a file or use a camera](https://samg-coder.github.io/OpenBarcode/scan/) · [Browse the catalog](https://samg-coder.github.io/OpenBarcode/formats/) · [Run a stocktake](https://samg-coder.github.io/OpenBarcode/stocktake/) · [Design and print labels](https://samg-coder.github.io/OpenBarcode/labels/)
 
 OpenBarcode provides a Rust library and a static WebAssembly app. The browser processes text, images, meshes and video locally in a dedicated worker. The site serves the app and its fonts. It does not receive barcode contents or camera frames.
 
@@ -27,6 +27,20 @@ OpenBarcode provides a Rust library and a static WebAssembly app. The browser pr
 | JSON backup | Restore a separate copy of a session with its layout, counts, expected stock and changes. Restore accepts up to 100,000 records and 32 MiB. Larger JSON exports are marked as archives for external use. Use **Layouts** to download a blank layout independently. |
 
 Storage uses IndexedDB on the current browser and origin. The app checks for changes by other tabs before writing. Keep regular backups. Clearing site data or losing the device can remove unexported counts. Backup files contain the inventory and operator information in plain text. The operator name is self-reported. The change history is for local review and is editable through backups. There is no login, cross-device sync, access control or tamper-proof audit service.
+
+## Design and print labels
+
+Open [Labels](https://samg-coder.github.io/OpenBarcode/labels/) to try three example products. **Designs** offers a blank canvas and inventory, shelf, asset and address layouts. The preview shows the selected record. Use the arrows below the label to check the others.
+
+1. **Choose data.** In Stocktake, click **Labels** and select grouped counts or individual scans. This imports a snapshot. Reimport after further counting. Alternatively, use **Import data** to choose a CSV, TSV or Excel file, select a worksheet, or type field names. Use text cells for identifiers with leading zeroes. Formulas use cached results. Workbook styles and custom number formats do not transfer.
+2. **Connect fields.** Choose an automatic starter layout or keep your current design and match each field to a source column. Click or drag a field onto the label. Text and barcode content can contain placeholders such as `{{Barcode}}`. In the data table you can edit values, add rows, and click a heading to rename a field. These changes leave the original file or stocktake intact.
+3. **Lay out the label.** Select a size, custom dimensions or orientation. Drag objects, resize at the corners, and use the properties panel for exact positioning and rotation. Text shrinks to its box. Use Shift or the multi-select tool for alignment. Layers can be reordered, locked and hidden. On phones, use the Insert, Layers and Properties tabs under the preview. The workspace supports pinch zoom and touch dragging. Undo and redo apply to the current tab's editing session.
+4. **Save.** The browser keeps the draft on this device. Save named designs locally or download editable JSON. Templates include artwork, literal content and field names. Select **Include all records** for a complete project. Keep exported files secure. They are unencrypted. Clearing site storage removes local drafts and saved designs.
+5. **Print.** Choose a thermal roll, sheet or custom paper. Sheet presets include 21 and 14 labels on A4, and 30 and 10 on US Letter. Select a matching label size first. Adjust margins, gaps and starting position for partly used sheets. Choose a fixed copy count or use an integer field such as Quantity. Zero quantities are skipped. The page preview shows the first sheet. Print PDFs at actual size without scaling, using the matching media. Check one physical label for alignment and readability before a large run.
+
+The Rust/WASM file worker reads spreadsheets and builds PDFs with exact page dimensions and losslessly compressed raster artwork at 203, 300 or 600 dpi. Repeated copies reuse one image. PNG exports the current label. Printing uses a browser PDF viewer or the device's print menu. Printer-specific drivers and raw printer command languages are outside the app.
+
+Imports support up to 24 MiB, 100,000 records, 128 columns and two million cells. Editable JSON imports support up to 64 MiB. A design supports 250 objects, 5–500 mm per side and 80 history steps. PDF batches support up to 10,000 labels, 16 million pixels per label and 96 MiB of compressed image data. Use smaller batches on memory-constrained devices.
 
 ## Site structure
 

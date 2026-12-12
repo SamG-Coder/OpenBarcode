@@ -4,6 +4,7 @@ import { formats, initSync } from "../dist/openbarcode.js";
 
 const escape = (s) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+const toolsForBusiness = (key) => ["stocktake", "labels"].includes(key);
 function head(key, p) {
   const url = origin + pathFor(key);
   const graph = {
@@ -28,10 +29,9 @@ function head(key, p) {
                 name: "OpenBarcode " + p.heading,
                 description: p.description,
                 url,
-                applicationCategory:
-                  key === "stocktake"
-                    ? "BusinessApplication"
-                    : "UtilitiesApplication",
+                applicationCategory: toolsForBusiness(key)
+                  ? "BusinessApplication"
+                  : "UtilitiesApplication",
                 operatingSystem: "Any",
                 browserRequirements: "JavaScript and WebAssembly",
                 isAccessibleForFree: true,
@@ -120,9 +120,9 @@ function catalog() {
 }
 export function generatePages() {
   const template = readFileSync("web/index.html", "utf8");
-  const stock = readFileSync("web/stock/page.html", "utf8");
+  const tools = { stocktake: "stock", labels: "labels" };
   for (const [key, page] of Object.entries(pages)) {
-    const section = ["formats", "scan", "stocktake"].includes(key)
+    const section = ["formats", "scan", ...Object.keys(tools)].includes(key)
       ? key
       : "generate";
     let html = template
@@ -137,7 +137,9 @@ export function generatePages() {
         '<h1 id="title">Barcode generator',
         '<h1 id="title">' + page.heading,
       );
-    if (section === "stocktake") {
+    if (tools[section]) {
+      const tool = tools[section];
+      const stock = readFileSync("web/" + tool + "/page.html", "utf8");
       html = html
         .replace(
           /<main[\s\S]*$/u,
@@ -148,10 +150,10 @@ export function generatePages() {
             html.slice(html.indexOf("<footer"), html.indexOf("<dialog")) +
             "</body></html>",
         )
-        .replace('src="./app.js"', 'src="./stock.js"')
+        .replace('src="./app.js"', 'src="./' + tool + '.js"')
         .replace(
           "</head>",
-          '<link rel="stylesheet" href="./stock.css"></head>',
+          '<link rel="stylesheet" href="./' + tool + '.css"></head>',
         );
     } else if (section !== "generate") {
       html = html
