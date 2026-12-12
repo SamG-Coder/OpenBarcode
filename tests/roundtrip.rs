@@ -64,7 +64,7 @@ fn relief_roundtrips_without_an_embedded_payload() {
 
 #[test]
 fn relief_edges_pair_with_opposite_winding() {
-    for id in ["qrcode", "dotcode"] {
+    for id in ["qrcode", "dotcode", "maxicode"] {
         let stl = generate(id, "Watertight", &Settings::default(), "stl").unwrap();
         let mut edges = HashMap::new();
         for face in stl[84..].chunks_exact(50) {
@@ -78,6 +78,34 @@ fn relief_edges_pair_with_opposite_winding() {
         }
         assert!(edges.keys().all(|&(a, b)| edges.contains_key(&(b, a))));
     }
+}
+
+#[test]
+fn hexagonal_modules_and_identical_colour_channels() {
+    let message = "SHIP 24";
+    for scale in 2..=32 {
+        let opts = Settings {
+            scale,
+            ..Default::default()
+        };
+        assert_eq!(
+            decode("maxicode", message, &opts),
+            [message],
+            "scale {scale}"
+        );
+    }
+    for margin in [0, 1, 8, 15, 32] {
+        let opts = Settings {
+            margin,
+            ..Default::default()
+        };
+        let stl = generate("maxicode", message, &opts, "stl").unwrap();
+        assert_eq!(scan_stl(&stl).unwrap()[0].text, message);
+    }
+    assert_eq!(
+        decode("rgbqr", "same\nsame\nsame", &Settings::default()),
+        ["same", "same", "same"]
+    );
 }
 
 #[test]

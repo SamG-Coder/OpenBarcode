@@ -40,7 +40,7 @@ pub fn catalog() -> Vec<Format> {
                 group: sym.category(),
                 sample,
                 scan: true,
-                relief: !matches!(id,"maxicode" | "ultracode"),
+                relief: id!="ultracode",
             }
         })
         .collect();

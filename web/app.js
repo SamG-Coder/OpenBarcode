@@ -134,7 +134,10 @@ function refresh() {
   get("less").disabled = margin === 0;
   get("more").disabled = margin === 32;
   get("scale-val").textContent = scale.value + " px";
-  scale.style.setProperty("--pos", ((+scale.value - 1) / 31) * 100 + "%");
+  scale.style.setProperty(
+    "--pos",
+    ((+scale.value - +scale.min) / (+scale.max - +scale.min)) * 100 + "%",
+  );
   save.disabled = copy.disabled = get("zoom").disabled = true;
   guide();
   get("example").hidden = data.value === selected.sample;
@@ -264,6 +267,7 @@ function select(id, reset = false) {
     get("ecc").value = "M";
     get("height").value = "48";
   }
+  scale.min = id === "maxicode" ? "2" : "1";
   if (reset || previous?.id !== id) {
     margin = linear ? 10 : 4;
     scale.value = linear ? 6 : qr ? 16 : 8;

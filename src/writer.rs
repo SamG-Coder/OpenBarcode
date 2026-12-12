@@ -45,6 +45,9 @@ pub fn generate(
         return Err("Select a printable format for STL.".into());
     }
     let s = settings;
+    if id == "maxicode" && output != "stl" && s.scale < 2 {
+        return Err("Use at least two pixels per module for staggered hexagons.".into());
+    }
     if !(1..=32).contains(&s.scale) || s.margin > 32 || !(8..=128).contains(&s.height) {
         return Err("Invalid module size, quiet zone or bar height.".into());
     }
@@ -111,6 +114,11 @@ pub fn generate(
     match output {
         "stl" => {
             let encoded = sym.encode(data, &opts).map_err(|e| e.to_string())?;
+            if let bwipp::Encoded::Hex(code) = encoded {
+                return Ok(crate::relief::maxicode(s.margin as usize, |x, y| {
+                    code.is_on(y, x)
+                }));
+            }
             return Grid::from_pattern(encoded, opts.bar_height as usize, s)?.render(s, output);
         }
         "svg" => bwipp::render_svg(sym, data, &opts).map(String::into_bytes),
@@ -127,7 +135,7 @@ pub fn generate(
                 ),
                 Postal4State(p) => (p.len() * 2, 8),
                 ColorMatrix(m) => (m.width(), m.height()),
-                Hex(_) => (128, 128),
+                Hex(_) => (31, 29),
             };
             check_size(w, h, s)?;
             bwipp::render_png(sym, data, &opts)

@@ -162,6 +162,9 @@ impl Grid {
                         "Enter exactly three non-empty lines, one per color channel.".into(),
                     );
                 }
+                // Equal payloads in every channel would otherwise collapse
+                // into a monochrome symbol indistinguishable from a plain QR.
+                let identical = lines.len() == 3 && lines[0] == lines[1] && lines[1] == lines[2];
                 let mut max_version = 1;
                 for line in lines {
                     let sym = encoder.build_text(line, level).map_err(|e| e.to_string())?;
@@ -170,9 +173,14 @@ impl Grid {
                     }
                     symbols.push(sym);
                 }
-                for mut sym in symbols {
+                for (i, mut sym) in symbols.into_iter().enumerate() {
                     if let SymbolMeta::Qr(meta) = &mut sym.meta {
                         meta.version = anyd::codes::qr::Version::new(max_version).unwrap();
+                        if identical {
+                            meta.mask =
+                                anyd::codes::qr::Mask::new((meta.mask.index() + i as u8) % 8)
+                                    .unwrap();
+                        }
                     }
                     matrices.push(encoder.encode(&sym).map_err(|e| e.to_string())?);
                 }

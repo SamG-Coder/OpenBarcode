@@ -2,10 +2,19 @@
 //! Each raised top is inset by 0.05 mm. Diagonal neighbours therefore
 //! never create a non-manifold vertical edge at a shared corner.
 use crate::{Read, Settings, grid::Grid, scan_rgba};
+mod hex;
+pub(crate) fn maxicode(pad: usize, ink: impl Fn(usize, usize) -> bool) -> Vec<u8> {
+    hex::encode(pad, ink)
+}
 type V = [f32; 3];
 
 struct Mesh(Vec<u8>);
 impl Mesh {
+    fn finish(mut self) -> Vec<u8> {
+        let count = ((self.0.len() - 84) / 50) as u32;
+        self.0[80..84].copy_from_slice(&count.to_le_bytes());
+        self.0
+    }
     fn triangle(&mut self, a: V, b: V, c: V) {
         let u: V = std::array::from_fn(|i| b[i] - a[i]);
         let v: V = std::array::from_fn(|i| c[i] - a[i]);
@@ -104,10 +113,8 @@ pub(crate) fn encode(grid: &Grid, s: &Settings) -> Result<Vec<u8>, String> {
             }
         }
     }
-    let count = ((mesh.0.len() - 84) / 50) as u32;
-    mesh.0[80..84].copy_from_slice(&count.to_le_bytes());
-    debug_assert_eq!(count as usize, triangles);
-    Ok(mesh.0)
+    debug_assert_eq!(mesh.0.len(), 84 + triangles * 50);
+    Ok(mesh.finish())
 }
 
 /// Project horizontal top facets of an upright, axis-aligned binary STL.
@@ -144,6 +151,9 @@ pub fn scan_stl(bytes: &[u8]) -> Result<Vec<Read>, String> {
     let size: V = std::array::from_fn(|i| max[i] - min[i]);
     if size.iter().any(|&d| d <= 0.) {
         return Err(invalid.into());
+    }
+    if let Some(code) = hex::read(size, min, max, triangles.clone()) {
+        return Ok(vec![code]);
     }
     // Top facets on a plateau all project into the same module.
     // Each bottom facet spans exactly one module in both horizontal axes.

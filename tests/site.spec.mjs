@@ -239,5 +239,5 @@ test("default SVGs, live frames and supported STL geometry", async ({
   }, expected);
   console.log("SVG and camera engine pass with binary STL checks", report);
   expect(report.failures).toEqual([]);
-  expect(report.printed).toBeGreaterThanOrEqual(156);
+  expect(report.printed).toBeGreaterThanOrEqual(157);
 });

@@ -277,15 +277,17 @@ pub(crate) fn sample(pixels: &[u8], stride: usize) -> Option<Read> {
 
 fn maxi(pixels: &[u8], width: usize, t: u8) -> Option<Read> {
     let height = pixels.len() / width;
-    let scale = width.checked_sub(height)? as f32 / (30.5 - 1. - 32. * 0.8660254);
-    let pitch = scale.round() as usize;
-    if pitch == 0 || pitch > 64 || width < 30 * pitch {
+    // Odd pitches introduce a half pixel at the right edge of a staggered
+    // row. Round the footprint before recovering the integer quiet zone.
+    let delta = width.checked_sub(height)?;
+    if !(1..=116).contains(&delta) {
         return None;
     }
-    let pad = (width as f32 - 30.5 * pitch as f32) / 2.;
-    if pad < 0. || (pad * 2. + pitch as f32 * (1. + 32. * 0.8660254)).ceil() as usize != height {
-        return None;
-    }
+    let (pitch, pad) = (1..=64).find_map(|pitch: usize| {
+        let extra = width.checked_sub((61 * pitch).div_ceil(2))?;
+        let rows = (pitch as f32 * (1. + 32. * 0.8660254)).ceil() as usize;
+        (extra % 2 == 0 && extra + rows == height).then_some((pitch, extra as f32 / 2.))
+    })?;
     let grid = matrix(30, 33, |x, y| {
         let px = (pad + (x as f32 + 0.5 + (y % 2) as f32 * 0.5) * pitch as f32) as usize;
         let py = (pad + (y as f32 * 0.8660254 + 0.5) * pitch as f32) as usize;
