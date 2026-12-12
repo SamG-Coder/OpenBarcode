@@ -1,0 +1,259 @@
+//! Common module grid for QR, colour layers, Grid Matrix and relief printing.
+use crate::Settings;
+use anyd::{
+    SymbolMeta,
+    codes::{
+        gridmatrix::GridMatrixEncoder,
+        qr::{EcLevel, QrEncoder},
+    },
+    output::Encoding,
+    traits::Encode,
+};
+use std::fmt::Write;
+
+pub(crate) struct Grid {
+    pub w: usize,
+    pub h: usize,
+    pub cells: Vec<[u8; 3]>,
+}
+
+impl Grid {
+    pub(crate) fn tracks(id: &str, data: &str, s: &Settings) -> Result<Self, String> {
+        let encoded = if id == "dxfilm" {
+            let e = anyd::codes::dxfilm::DxFilmEncoder::new();
+            e.build_text(data).and_then(|sym| e.encode(&sym))
+        } else {
+            let e = anyd::codes::postal::PostalEncoder::new();
+            e.build_mailmark(data).and_then(|sym| e.encode(&sym))
+        }
+        .map_err(|e| e.to_string())?;
+        let Encoding::Matrix(m) = encoded else {
+            return Err("Expected a track layout.".into());
+        };
+        Ok(Self::new(m.width(), 8, |x, y| {
+            let row = if id == "dxfilm" {
+                y / 4
+            } else {
+                [0, 0, 0, 1, 1, 2, 2, 2][y]
+            };
+            if m.get(x, row) {
+                s.foreground
+            } else {
+                s.background
+            }
+        }))
+    }
+    pub(crate) fn bars(row: &[bool], s: &Settings, h: usize) -> Self {
+        Self::new(row.len(), h, |x, _| {
+            if row[x] { s.foreground } else { s.background }
+        })
+    }
+    pub(crate) fn pdf(
+        sym: bwipp::Symbology,
+        data: &str,
+        opts: &bwipp::Options,
+        s: &Settings,
+    ) -> Result<Self, String> {
+        let bwipp::Encoded::Matrix(m) = sym.encode(data, opts).map_err(|e| e.to_string())? else {
+            return Err("Expected stacked rows.".into());
+        };
+        let factor = if sym.id().contains("micro") { 2 } else { 3 };
+        Ok(Self::new(m.width(), m.height() * factor, |x, y| {
+            if m.get(x, y / factor) {
+                s.foreground
+            } else {
+                s.background
+            }
+        }))
+    }
+    pub(crate) fn databar(id: &str, data: &str, s: &Settings) -> Result<Self, String> {
+        let enc = anyd::codes::databar::DataBarEncoder::new();
+        let body = data.strip_prefix("(01)").unwrap_or(data).as_bytes();
+        let sym = if id == "databar_limited" {
+            enc.build_limited(body)
+        } else {
+            enc.build_omni(body)
+        }
+        .map_err(|e| e.to_string())?;
+        let Encoding::Linear(p) = enc.encode(&sym).map_err(|e| e.to_string())? else {
+            return Err("Expected a DataBar row.".into());
+        };
+        Ok(Self::bars(
+            &p.modules,
+            s,
+            if id == "databar_truncated" {
+                13
+            } else {
+                s.height as usize
+            },
+        ))
+    }
+    pub fn encode(id: &str, data: &str, s: &Settings) -> Result<Self, String> {
+        let level = match s.ecc {
+            'L' => EcLevel::L,
+            'M' => EcLevel::M,
+            'Q' => EcLevel::Q,
+            'H' => EcLevel::H,
+            _ => return Err("Invalid error correction level.".into()),
+        };
+        let mut matrices = vec![];
+        match id {
+            "qrcode" | "rgbqr" => {
+                let encoder = QrEncoder::new();
+                let mut symbols = vec![];
+                let lines = if id == "rgbqr" {
+                    data.lines().collect()
+                } else {
+                    vec![data]
+                };
+                if id == "rgbqr" && (lines.len() != 3 || lines.iter().any(|s| s.is_empty())) {
+                    return Err(
+                        "Enter exactly three non-empty lines, one per color channel.".into(),
+                    );
+                }
+                let mut max_version = 1;
+                for line in lines {
+                    let sym = encoder.build_text(line, level).map_err(|e| e.to_string())?;
+                    if let SymbolMeta::Qr(meta) = &sym.meta {
+                        max_version = max_version.max(meta.version.number());
+                    }
+                    symbols.push(sym);
+                }
+                for mut sym in symbols {
+                    if let SymbolMeta::Qr(meta) = &mut sym.meta {
+                        meta.version = anyd::codes::qr::Version::new(max_version).unwrap();
+                    }
+                    matrices.push(encoder.encode(&sym).map_err(|e| e.to_string())?);
+                }
+            }
+            "datamatrix" => {
+                let e = anyd::codes::datamatrix::DataMatrixEncoder::new();
+                let symbol = e.build_text(data).map_err(|e| e.to_string())?;
+                matrices.push(e.encode(&symbol).map_err(|e| e.to_string())?);
+            }
+            "gridmatrix" => {
+                let e = GridMatrixEncoder::new();
+                let symbol = e.build_text(data).map_err(|e| e.to_string())?;
+                matrices.push(e.encode(&symbol).map_err(|e| e.to_string())?);
+            }
+            _ => {
+                if !crate::catalog().iter().any(|f| f.id == id && f.relief) {
+                    return Err("Choose a matrix format for 3D printing.".into());
+                }
+                let sym = bwipp::Symbology::from_id(id).ok_or("Unknown format.")?;
+                let bwipp::Encoded::Matrix(m) = sym
+                    .encode(data, &Default::default())
+                    .map_err(|e| e.to_string())?
+                else {
+                    return Err("Expected a matrix.".into());
+                };
+                return Ok(Self::new(m.width(), m.height(), |x, y| {
+                    if m.get(x, y) {
+                        s.foreground
+                    } else {
+                        s.background
+                    }
+                }));
+            }
+        }
+        let layers: Vec<_> = matrices
+            .iter()
+            .filter_map(|enc| match enc {
+                Encoding::Matrix(m) => Some(m),
+                _ => None,
+            })
+            .collect();
+        let (w, h) = (layers[0].width(), layers[0].height());
+        Ok(Self::new(w, h, |x, y| {
+            if layers.len() == 3 {
+                std::array::from_fn(|i| if layers[i].get(x, y) { 0 } else { 255 })
+            } else if layers[0].get(x, y) {
+                s.foreground
+            } else {
+                s.background
+            }
+        }))
+    }
+
+    fn new(w: usize, h: usize, pixel: impl Fn(usize, usize) -> [u8; 3]) -> Self {
+        Self {
+            w,
+            h,
+            cells: (0..w * h).map(|i| pixel(i % w, i / w)).collect(),
+        }
+    }
+
+    pub fn render(&self, s: &Settings, output: &str) -> Result<Vec<u8>, String> {
+        let pad = s.margin as usize;
+        let (w, h) = (self.w + pad * 2, self.h + pad * 2);
+        let scale = s.scale as usize;
+        let (pw, ph) = (w * scale, h * scale);
+        match output {
+            "svg" => {
+                let hex = |rgb: [u8; 3]| format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+                let mut paths = std::collections::BTreeMap::new();
+                for (y, row) in self.cells.chunks_exact(self.w).enumerate() {
+                    let mut x = 0;
+                    while x < self.w {
+                        let start = x;
+                        let color = row[x];
+                        while x < self.w && row[x] == color {
+                            x += 1
+                        }
+                        if color != s.background {
+                            let path = paths.entry(color).or_insert_with(String::new);
+                            write!(
+                                path,
+                                "M{} {}h{}v1H{}z",
+                                start + pad,
+                                y + pad,
+                                x - start,
+                                start + pad
+                            )
+                            .unwrap();
+                        }
+                    }
+                }
+                let mut svg = format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" width="{pw}" height="{ph}" viewBox="0 0 {w} {h}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="{}"/>"#,
+                    hex(s.background)
+                );
+                for (color, d) in paths {
+                    write!(svg, r#"<path fill="{}" d="{d}"/>"#, hex(color)).unwrap();
+                }
+                svg.push_str("</svg>");
+                Ok(svg.into_bytes())
+            }
+            "png" => {
+                crate::writer::check_size(self.w, self.h, s)?;
+                let mut pixels = s.background.repeat(pw * ph);
+                for (y, row) in self.cells.chunks_exact(self.w).enumerate() {
+                    let start = ((y + pad) * pw + pad) * scale * 3;
+                    for (x, c) in row.iter().enumerate() {
+                        let p = start + x * scale * 3;
+                        for pixel in pixels[p..p + scale * 3].chunks_exact_mut(3) {
+                            pixel.copy_from_slice(c);
+                        }
+                    }
+                    for j in 1..scale {
+                        pixels.copy_within(start..start + self.w * scale * 3, start + j * pw * 3);
+                    }
+                }
+                let mut bytes = vec![];
+                let mut encoder = png::Encoder::new(&mut bytes, pw as u32, ph as u32);
+                encoder.set_color(png::ColorType::Rgb);
+                encoder.set_compression(png::Compression::Fast);
+                encoder
+                    .write_header()
+                    .and_then(|mut out| out.write_image_data(&pixels))
+                    .map_err(|e| e.to_string())?;
+                Ok(bytes)
+            }
+            "stl" if w <= 256 && h <= 256 && w * h <= 54000 => Ok(crate::relief::encode(self, s)),
+            "stl" => Err(
+                "Reduce data or margin to fit the 256 mm print bed and 54,000 cell limit.".into(),
+            ),
+            _ => Err("Unsupported export type.".into()),
+        }
+    }
+}

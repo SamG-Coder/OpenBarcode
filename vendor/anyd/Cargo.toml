@@ -1,0 +1,112 @@
+[package]
+name = "anyd"
+version = "0.3.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+description = "From-scratch encoding and decoding of 1D and 2D barcodes with lossless round-trip and live-video detection"
+repository = "https://github.com/KarpelesLab/anydcode"
+authors = ["Karpelès Lab Inc."]
+keywords = ["barcode", "qrcode", "decode", "encode", "scanner"]
+categories = ["encoding", "multimedia::images"]
+# Keep the published crate lean: the demo page, CI and test fixtures live in the
+# repo, not the crate.
+exclude = ["/web", "/.github", "/testdata"]
+
+[features]
+default = ["std", "encode", "decode", "scan", "all-codes"]
+
+# ---- Runtime tiers ----------------------------------------------------------
+# The crate is always `#![no_std]`. `alloc` enables the owned data model
+# (`Symbol`, `Segment`, `BitMatrix`, ...) and every `Vec`-based encoder/decoder;
+# `std` adds float math, `std::error::Error` interop and image scanning. With
+# neither, only the heap-free encoders (`encode_into`) and core types remain.
+std = ["alloc"]
+alloc = []
+
+# ---- Capabilities -----------------------------------------------------------
+# Encoders for every enabled symbology (`encode_into` heap-free variants where
+# available, plus the `Symbol`-based `Encode` trait when `alloc` is on).
+encode = []
+# Structural decoders (module grid / linear pattern -> `Symbol`). Needs `alloc`.
+decode = ["alloc"]
+# Pixel front-ends: camera/still-image samplers, the frame locator, the 1D
+# scanline pipeline and image transforms. Needs float math, hence `std`.
+scan = ["std", "decode"]
+
+# ---- Symbologies ------------------------------------------------------------
+all-codes = ["matrix", "stacked", "linear", "postal"]
+matrix = ["qr", "microqr", "rmqr", "aztec", "datamatrix", "maxicode", "hanxin", "dotcode", "gridmatrix", "appclip"]
+stacked = ["pdf417", "code16k", "code49", "codablockf"]
+linear = ["ean", "code128", "code39", "code93", "code11", "itf", "twoof5", "codabar", "msi", "telepen", "pharmacode", "dxfilm", "databar"]
+
+qr = []
+microqr = []
+rmqr = []
+aztec = []
+datamatrix = []
+maxicode = []
+hanxin = []
+dotcode = []
+gridmatrix = []
+# Apple App Clip Code encode/decode. Embeds ~1.7 MB of trained Huffman frequency
+# tables (see src/codes/appclip). Needs `alloc`.
+appclip = []
+# PDF417 and MicroPDF417.
+pdf417 = []
+code16k = []
+code49 = []
+codablockf = []
+# EAN-13/8, UPC-A/E and the 2/5-digit add-ons.
+ean = []
+# Code 128 and GS1-128.
+code128 = []
+code39 = []
+code93 = []
+code11 = []
+itf = []
+# Standard, IATA and Matrix 2 of 5.
+twoof5 = []
+codabar = []
+# MSI Plessey and Plessey.
+msi = []
+telepen = []
+# One- and two-track Pharmacode.
+pharmacode = []
+dxfilm = []
+# The GS1 DataBar family (Omni, Limited, Expanded and the stacked variants).
+databar = []
+# POSTNET, PLANET, IMb, RM4SCC, KIX, Mailmark, Australia Post, Japan Post.
+postal = []
+
+# ---- Front-ends -------------------------------------------------------------
+# The `anyd` command-line tool. Off by default so the library stays
+# dependency-free; enable with `cargo build --features cli`.
+cli = ["std", "encode", "decode", "scan", "all-codes", "dep:oxideav-png"]
+# Raw wasm32 FFI exports for the browser demo (no wasm-bindgen). Enable only when
+# building the demo for `wasm32-unknown-unknown`; it relaxes `forbid(unsafe_code)`
+# for the small FFI shim. Adds no dependencies.
+wasm = ["std", "encode", "decode", "scan", "all-codes"]
+
+[dependencies]
+# 0.1.12 is the first release with the stable image-crate API used here
+# (`decode_rgba8`, `encode`, `PngImage::packed`).
+oxideav-png = { version = "0.1.12", optional = true, default-features = false }
+
+# The library ships inside a per-frame video pipeline (and as the wasm demo, where the
+# browser cannot recover codegen quality after the fact) — trade compile time for the
+# fastest code the backend can emit.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+[[bin]]
+name = "anyd"
+path = "src/bin/anyd.rs"
+required-features = ["cli"]
+
+[lints.rust]
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = "warn"

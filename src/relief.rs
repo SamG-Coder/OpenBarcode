@@ -1,0 +1,135 @@
+//! A 1 mm pitch, 1.6 mm plate with 0.8 mm raised modules.
+//! Each raised top is inset by 0.05 mm. Diagonal neighbours therefore
+//! never create a non-manifold vertical edge at a shared corner.
+use crate::{Read, Settings, grid::Grid, scan_rgba};
+type V = [f32; 3];
+
+struct Mesh(Vec<u8>);
+impl Mesh {
+    fn triangle(&mut self, a: V, b: V, c: V) {
+        let u: V = std::array::from_fn(|i| b[i] - a[i]);
+        let v: V = std::array::from_fn(|i| c[i] - a[i]);
+        let n = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let length = n.iter().map(|x| x * x).sum::<f32>().sqrt();
+        for value in n.map(|x| x / length).into_iter().chain(a).chain(b).chain(c) {
+            self.0.extend(value.to_le_bytes());
+        }
+        self.0.extend([0, 0]);
+    }
+    fn quad(&mut self, [a, b, c, d]: [V; 4]) {
+        self.triangle(a, b, c);
+        self.triangle(a, c, d);
+    }
+}
+
+pub(crate) fn encode(grid: &Grid, s: &Settings) -> Vec<u8> {
+    let pad = s.margin as usize;
+    let (w, h) = (grid.w + 2 * pad, grid.h + 2 * pad);
+    let mut mesh = Mesh(vec![0; 84]);
+    for y in 0..h {
+        for x in 0..w {
+            let row = h - y - 1;
+            let raised = x >= pad
+                && row >= pad
+                && x < pad + grid.w
+                && row < pad + grid.h
+                && grid.cells[(row - pad) * grid.w + x - pad] == s.foreground;
+            let corners = |d: f32, z| {
+                let (a, b) = (x as f32, y as f32);
+                [
+                    [a + d, b + d, z],
+                    [a + 1. - d, b + d, z],
+                    [a + 1. - d, b + 1. - d, z],
+                    [a + d, b + 1. - d, z],
+                ]
+            };
+            let base = corners(0., 0.);
+            let plate = corners(0., 1.6);
+            let top = if raised { corners(0.05, 2.4) } else { plate };
+            mesh.quad([base[3], base[2], base[1], base[0]]);
+            mesh.quad(top);
+            for (i, edge) in [y == 0, x + 1 == w, y + 1 == h, x == 0]
+                .into_iter()
+                .enumerate()
+            {
+                let j = (i + 1) % 4;
+                if edge {
+                    mesh.quad([base[i], base[j], plate[j], plate[i]])
+                }
+                if raised {
+                    mesh.quad([plate[i], plate[j], top[j], top[i]])
+                }
+            }
+        }
+    }
+    let count = ((mesh.0.len() - 84) / 50) as u32;
+    mesh.0[80..84].copy_from_slice(&count.to_le_bytes());
+    mesh.0
+}
+
+/// Project horizontal top facets of an upright, axis-aligned binary STL.
+/// No data or format identifier is stored in the STL header.
+pub fn scan_stl(bytes: &[u8]) -> Result<Vec<Read>, String> {
+    let invalid = "Expected an upright binary STL relief with a flat base.";
+    if bytes.len() < 84 || bytes.len() > 32 * 1024 * 1024 {
+        return Err(invalid.into());
+    }
+    let count = u32::from_le_bytes(bytes[80..84].try_into().unwrap()) as usize;
+    if count != (bytes.len() - 84) / 50 || bytes.len() != 84 + count * 50 {
+        return Err(invalid.into());
+    }
+    let triangles = bytes[84..].chunks_exact(50).map(|t| {
+        let points: [V; 3] = std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                let k = 12 + i * 12 + j * 4;
+                f32::from_le_bytes(t[k..k + 4].try_into().unwrap())
+            })
+        });
+        points
+    });
+    let mut min = [f32::MAX; 3];
+    let mut max = [f32::MIN; 3];
+    for vertex in triangles.clone().flatten() {
+        for i in 0..3 {
+            if !vertex[i].is_finite() || vertex[i].abs() > 1e6 {
+                return Err(invalid.into());
+            }
+            min[i] = min[i].min(vertex[i]);
+            max[i] = max[i].max(vertex[i]);
+        }
+    }
+    let size: V = std::array::from_fn(|i| max[i] - min[i]);
+    if size.iter().any(|&d| d <= 0.) {
+        return Err(invalid.into());
+    }
+    // Sample the relief at the module pitch. The two triangles on each
+    // plateau both cover the same cell and write the same value.
+    let (w, h) = (size[0].round() as usize, size[1].round() as usize);
+    if !(8..=256).contains(&w) || !(8..=256).contains(&h) {
+        return Err(invalid.into());
+    }
+    const SCALE: usize = 6;
+    let mut pixels = vec![255; w * h * SCALE * SCALE * 4];
+    for tri in triangles {
+        if tri.iter().any(|p| (p[2] - max[2]).abs() > 0.001) {
+            continue;
+        }
+        let cx = tri.iter().map(|p| p[0] - min[0]).sum::<f32>() / 3.;
+        let cy = tri.iter().map(|p| max[1] - p[1]).sum::<f32>() / 3.;
+        let (x, y) = (cx as usize, cy as usize);
+        if x >= w || y >= h {
+            continue;
+        }
+        for row in y * SCALE..(y + 1) * SCALE {
+            let start = (row * w + x) * SCALE * 4;
+            for p in pixels[start..start + SCALE * 4].chunks_exact_mut(4) {
+                p[..3].fill(0);
+            }
+        }
+    }
+    scan_rgba(&pixels, w * SCALE, h * SCALE, false)
+}

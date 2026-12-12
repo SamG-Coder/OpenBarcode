@@ -1,0 +1,156 @@
+use openbarcode::{Settings, catalog, generate, scan_rgba, scan_stl};
+use std::collections::{HashMap, HashSet};
+
+fn decode(id: &str, data: &str, s: &Settings) -> Vec<String> {
+    let png = generate(id, data, s, "png").unwrap_or_else(|e| panic!("{id}: {e}"));
+    let image = image::load_from_memory(&png).unwrap().to_rgba8();
+    scan_rgba(
+        &image,
+        image.width() as usize,
+        image.height() as usize,
+        false,
+    )
+    .unwrap()
+    .into_iter()
+    .map(|r| r.text)
+    .collect()
+}
+
+#[test]
+fn catalog_pixel_regression() {
+    let expected: HashMap<String, Vec<String>> =
+        serde_json::from_str(include_str!("payloads.json")).unwrap();
+    let mut ids = HashSet::new();
+    let mut failures = vec![];
+    for f in catalog() {
+        assert!(ids.insert(f.id), "duplicate {}", f.id);
+        let values = &expected[f.id];
+        for scale in [4, 8] {
+            let opts = Settings {
+                scale,
+                ..Default::default()
+            };
+            let svg = generate(f.id, f.sample, &opts, "svg").unwrap();
+            assert!(svg.starts_with(b"<svg"), "{}", f.id);
+            let decoded = decode(f.id, f.sample, &opts);
+            if !values.iter().all(|v| decoded.contains(v)) {
+                failures.push((f.id, scale, decoded))
+            }
+        }
+        if f.id.starts_with("composite_") {
+            assert!(values[0].contains('|'))
+        }
+    }
+    assert_eq!(ids.len(), expected.len());
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn relief_roundtrips_without_an_embedded_payload() {
+    for f in catalog().into_iter().filter(|f| f.relief) {
+        let opts = Settings::default();
+        let stl = generate(f.id, f.sample, &opts, "stl").unwrap();
+        assert!(stl[..80].iter().all(|&v| v == 0));
+        let reads = scan_stl(&stl).unwrap();
+        let expected = decode(f.id, f.sample, &opts);
+        assert_eq!(
+            reads.into_iter().map(|r| r.text).collect::<Vec<_>>(),
+            expected,
+            "{}",
+            f.id
+        );
+    }
+}
+
+#[test]
+fn relief_edges_pair_with_opposite_winding() {
+    let stl = generate("qrcode", "Watertight", &Settings::default(), "stl").unwrap();
+    let mut edges = HashMap::new();
+    for face in stl[84..].chunks_exact(50) {
+        let points: Vec<_> = face[12..48].chunks_exact(12).collect();
+        for i in 0..3 {
+            let a = points[i];
+            let b = points[(i + 1) % 3];
+            assert_ne!(a, b);
+            assert!(edges.insert((a, b), true).is_none());
+        }
+    }
+    assert!(edges.keys().all(|&(a, b)| edges.contains_key(&(b, a))));
+}
+
+#[test]
+fn independent_payloads() {
+    let mut failures = vec![];
+    for (id, text) in [
+        ("qrcode", "零 · café · 🦀"),
+        ("datamatrix", "DM:104R"),
+        ("azteccode", "Mixed 3741!"),
+        ("code128", "Hello 8457"),
+        ("code39", "SECOND-9"),
+        ("code93", "PLANT-123"),
+        ("channelcode", "7742862"),
+        ("codeone", "WORLD"),
+        ("codeone", "0123456789012345"),
+        ("gs1dotcode", "(01)09506000134352"),
+        ("dotcode", "OpenBarcode 123"),
+        ("pdf417", "123 Line street"),
+        ("micropdf417", "TEST-54321"),
+        ("maxicode", "SHIP 24"),
+        ("ultracode", "Test color 123"),
+        ("gridmatrix", "Rust"),
+        ("fim", "A"),
+        ("korean_postal", "010203"),
+        (
+            "rgbqr",
+            "ab\nLonger message with more than forty characters\nxyz",
+        ),
+        ("appclip", "https://example.org"),
+    ] {
+        let expected = match id {
+            "gs1dotcode" => "0109506000134352",
+            _ => text,
+        };
+        let got = decode(id, text, &Settings::default());
+        if !expected.lines().all(|l| got.iter().any(|v| v == l)) {
+            failures.push((id, text, got))
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn invalid_inputs_are_rejected() {
+    for (id, text) in [
+        ("unknown", "?"),
+        ("qrcode", ""),
+        ("ean8", "abcd"),
+        ("rgbqr", "only two\nlines"),
+        ("channelcode", "9999999"),
+        ("korean_postal", "A"),
+    ] {
+        assert!(
+            generate(id, text, &Settings::default(), "svg").is_err(),
+            "{id}"
+        );
+    }
+    assert!(scan_rgba(&[], usize::MAX, usize::MAX, false).is_err());
+    assert!(
+        scan_rgba(&[255; 64 * 64 * 4], 64, 64, true)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(scan_stl(&[0; 84]).is_err());
+    assert!(scan_stl(&[255; 234]).is_err());
+    assert!(
+        generate(
+            "qrcode",
+            "example",
+            &Settings {
+                scale: 0,
+                ..Default::default()
+            },
+            "png"
+        )
+        .is_err()
+    );
+}
