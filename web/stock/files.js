@@ -15,18 +15,23 @@ export function tables(kind, payload) {
     worker.postMessage({ kind, payload });
   });
 }
+export const maxImportBytes = 32 * 1024 * 1024;
+export function jsonFile(data) {
+  return new Blob([JSON.stringify(data)], { type: "application/json" });
+}
 export function download(title, kind, data) {
   const types = {
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     csv: "text/csv;charset=utf-8",
     tsv: "text/tab-separated-values;charset=utf-8",
-    json: "application/json",
   };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([kind === "json" ? JSON.stringify(data, null, 2) : data], {
-      type: types[kind],
-    }),
+    data instanceof Blob
+      ? data
+      : kind === "json"
+        ? jsonFile(data)
+        : new Blob([data], { type: types[kind] }),
   );
   a.download =
     title.replace(/[\\/:*?"<>|\x00-\x1F]/g, "-").slice(0, 120) + "." + kind;
@@ -35,7 +40,7 @@ export function download(title, kind, data) {
 }
 export async function importFile(file) {
   if (!file) throw Error("Choose a file to import.");
-  if (file.size > 32 * 1024 * 1024)
-    throw Error("Choose a file smaller than 32 MB.");
+  if (file.size > maxImportBytes)
+    throw Error("Choose a file of 32 MiB or less.");
   return file.text();
 }

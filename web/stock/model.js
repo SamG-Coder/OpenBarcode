@@ -252,15 +252,29 @@ export function report(session, entries, first = "counts") {
   const index = first === "changes" ? 3 : first === "log" ? 1 : 0;
   return [sheets[index], ...sheets.filter((_, i) => i !== index)];
 }
+export const maxBackupScans = 100_000;
 export function backup(session, entries) {
-  return { type: "openbarcode-stocktake", version: 1, session, entries };
+  // Restore assigns new IndexedDB keys and uses array order for the sequence.
+  // Omit those local keys and avoid repeating the session ID on every scan.
+  return {
+    type: "openbarcode-stocktake",
+    version: 1,
+    session,
+    entries: entries.map(({ operator, values, quantity, source, at }) => ({
+      operator,
+      values,
+      quantity,
+      source,
+      at,
+    })),
+  };
 }
 export function restore(payload) {
   if (
     payload?.type !== "openbarcode-stocktake" ||
     payload.version !== 1 ||
     !Array.isArray(payload.entries) ||
-    payload.entries.length > 100000
+    payload.entries.length > maxBackupScans
   )
     throw Error(
       "Choose an OpenBarcode stocktake backup with up to 100,000 scans.",

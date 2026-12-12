@@ -1,5 +1,6 @@
 import {
   backup,
+  maxBackupScans,
   keyOf,
   newCount,
   presets,
@@ -26,7 +27,7 @@ import {
 } from "./ui.js";
 import { options, manageLayouts } from "./layouts.js";
 import { ledger } from "./ledger.js";
-import { download, tables } from "./files.js";
+import { download, jsonFile, maxImportBytes, tables } from "./files.js";
 import { bindCapture } from "./capture.js";
 import { importData } from "./import.js";
 
@@ -667,12 +668,21 @@ get("export").onclick = safe(async () => {
     async () => {
       const kind = get("file-kind").value;
       const view = get("export-view").value;
-      if (kind === "json")
-        return download(
-          session.name + " backup",
-          kind,
-          backup(session, entries),
-        );
+      if (kind === "json") {
+        const file = jsonFile(backup(session, entries));
+        if (file.size > maxImportBytes || entries.length > maxBackupScans) {
+          modal(
+            "Download as an archive?",
+            info(
+              "This count exceeds the restore limit of 100,000 records or 32 MiB. You can keep the complete JSON file for external use. OpenBarcode cannot restore it as a session. Keep your original browser data.",
+            ),
+            "Download archive",
+            () => download(session.name + " archive", kind, file),
+          );
+          return false;
+        }
+        return download(session.name + " backup", kind, file);
+      }
       const sheets = report(session, entries, view);
       const result = await tables(kind, kind === "xlsx" ? sheets : [sheets[0]]);
       download(
@@ -689,7 +699,7 @@ get("export").onclick = safe(async () => {
       type === "xlsx"
         ? "Includes grouped counts, the scan log, a summary and change history. Barcode columns keep leading zeroes."
         : type === "json"
-          ? "Restores the session, scan layout, records and expected stock on another device."
+          ? "Restores the session, layout, records and expected stock on another device. Restore supports up to 100,000 records and 32 MiB."
           : "UTF-8 text. Import barcode columns as text to keep leading zeroes. Formula-like values receive a leading apostrophe.",
     );
   };

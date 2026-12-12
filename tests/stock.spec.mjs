@@ -72,7 +72,16 @@ test("saved group layout, held values, Excel, safe text files and backup restore
   const tsv = (await exportFile(page, "tsv", "log")).toString("utf8");
   expect(tsv).toContain('"B,004"\t"' + id + '"\t"3"');
   const json = await exportFile(page, "json");
-  expect(JSON.parse(json).entries).toHaveLength(3);
+  const saved = JSON.parse(json);
+  expect(saved.entries).toHaveLength(3);
+  expect(Object.keys(saved.entries[0]).sort()).toEqual([
+    "at",
+    "operator",
+    "quantity",
+    "source",
+    "values",
+  ]);
+  expect(json.toString()).toEqual(JSON.stringify(saved));
   await page.click("#new-session");
   await page.fill("#new-name", "Storage 2");
   await page.click("#confirm");
@@ -271,4 +280,49 @@ test("rapid input remains ordered, paginates and never becomes markup", async ({
     "<b>SKU</b>",
   );
   await expect(page.locator("#ledger b")).toHaveCount(0);
+});
+test("large restores keep identifiers and export all pages even under a filter", async ({
+  page,
+}) => {
+  await scan(page, "0000000000000");
+  const data = JSON.parse(await exportFile(page, "json"));
+  const seed = data.entries[0];
+  data.entries = Array.from({ length: 20_000 }, (_, i) => ({
+    ...seed,
+    values: [String(i % 10_000).padStart(13, "0")],
+  }));
+  await page.click("#sessions");
+  await page.click("#restore");
+  await page.setInputFiles("#import-file", {
+    name: "warehouse.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
+  const start = performance.now();
+  await page.click("#confirm");
+  await expect(page.locator("#units")).toHaveText(/20\D?000/, {
+    timeout: 30_000,
+  });
+  const restored = performance.now();
+  await expect(page.locator("#groups")).toHaveText(/10\D?000/);
+  await page.fill("#filter", "0000000009999");
+  await expect(page.locator("#ledger tbody tr")).toHaveCount(1);
+  const beforeExport = performance.now();
+  const excel = await exportFile(page, "xlsx");
+  console.log("20,000 scans", {
+    restoreMs: Math.round(restored - start),
+    excelMs: Math.round(performance.now() - beforeExport),
+  });
+  const files = unzipSync(excel);
+  for (const [name, rows] of [
+    ["sheet1", 10_001],
+    ["sheet2", 20_001],
+  ]) {
+    const xml = strFromU8(files["xl/worksheets/" + name + ".xml"]);
+    expect(xml.match(/<row /g)?.length).toBe(rows);
+  }
+  await page.reload();
+  await expect(page.locator("#records")).toHaveText(/20\D?000/, {
+    timeout: 30_000,
+  });
 });

@@ -24,7 +24,7 @@ OpenBarcode provides a Rust library and a static WebAssembly app. The browser pr
 | --- | --- |
 | Excel (.xlsx) | Counts, Scan log, Summary and Changes. Barcodes are text, quantities are numbers and nonzero variances are highlighted. |
 | CSV or TSV | Choose grouped totals, individual records or the change history. Import barcode columns as text. Formula-like strings receive an apostrophe. |
-| JSON backup | Restore a separate copy of a session with its layout, counts, expected stock and changes. Use **Layouts** to download a blank layout independently. |
+| JSON backup | Restore a separate copy of a session with its layout, counts, expected stock and changes. Restore accepts up to 100,000 records and 32 MiB. Larger JSON exports are marked as archives for external use. Use **Layouts** to download a blank layout independently. |
 
 Storage uses IndexedDB on the current browser and origin. The app checks for changes by other tabs before writing. Keep regular backups. Clearing site data or losing the device can remove unexported counts. Backup files contain the inventory and operator information in plain text. The operator name is self-reported. The change history is for local review and is editable through backups. There is no login, cross-device sync, access control or tamper-proof audit service.
 
