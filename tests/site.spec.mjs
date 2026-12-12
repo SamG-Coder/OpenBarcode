@@ -133,6 +133,87 @@ test("camera consumes a live video track and releases it after decoding", async 
     await page.evaluate(() => window.testStream.getVideoTracks()[0].readyState),
   ).toBe("ended");
 });
+test("a tilted RGB camera frame returns every channel before a grayscale QR can win", async ({
+  page,
+}) => {
+  await page.click("footer a[href='#generate/rgbqr']");
+  await expect(page.locator("#data")).toHaveValue(expected.rgbqr.join("\n"));
+  await expect(page.locator("#download")).toBeEnabled();
+  const actual = await page.evaluate(async () => {
+    const engine = await import("./openbarcode.js");
+    await engine.default();
+    const image = document.querySelector("#symbol");
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#eeeae8";
+    ctx.fillRect(0, 0, 640, 480);
+    ctx.translate(320, 240);
+    ctx.rotate(Math.PI / 15);
+    ctx.drawImage(image, -175, -175, 350, 350);
+    const pixels = new Uint8Array(ctx.getImageData(0, 0, 640, 480).data.buffer);
+    return JSON.parse(engine.camera_frame(pixels, 640, 480, 0)).map(
+      (v) => v.text,
+    );
+  });
+  expect(actual).toEqual(expected.rgbqr);
+});
+
+test("an angled label is found within the camera detector cycle", async ({
+  page,
+}) => {
+  const report = await page.evaluate(async (expected) => {
+    const engine = await import("./openbarcode.js");
+    await engine.default();
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const formats = JSON.parse(engine.formats());
+    const failures = [];
+    for (const id of [
+      "code128",
+      "ean13",
+      "qrcode",
+      "datamatrix",
+      "azteccode",
+      "pdf417",
+    ]) {
+      const f = formats.find((f) => f.id === id);
+      const bytes = engine.write(id, f.sample, '{"scale":6,"margin":6}', "svg");
+      const img = new Image();
+      img.src = URL.createObjectURL(
+        new Blob([bytes], { type: "image/svg+xml" }),
+      );
+      await img.decode();
+      const scale = Math.min(520 / img.naturalWidth, 350 / img.naturalHeight);
+      ctx.save();
+      ctx.fillStyle = "#eeeae8";
+      ctx.fillRect(0, 0, 640, 480);
+      ctx.translate(320, 240);
+      ctx.rotate(Math.PI / 15);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+      ctx.restore();
+      URL.revokeObjectURL(img.src);
+      const pixels = new Uint8Array(
+        ctx.getImageData(0, 0, 640, 480).data.buffer,
+      );
+      let hits = [];
+      for (let pass = 0; pass < 8 && !hits.length; pass++) {
+        hits = JSON.parse(engine.camera_frame(pixels, 640, 480, pass)).map(
+          (v) => v.text,
+        );
+      }
+      if (!expected[id].every((v) => hits.includes(v)))
+        failures.push([id, hits]);
+    }
+    return failures;
+  }, expected);
+  expect(report).toEqual([]);
+});
 test("WASM renders and reads the complete clean PNG catalog", async ({
   page,
 }) => {

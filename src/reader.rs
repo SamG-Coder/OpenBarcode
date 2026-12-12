@@ -68,7 +68,9 @@ fn decode(
             (255 - (255 - y) * p[3] as u32 / 255) as u8
         })
         .collect();
-    if let Some(layers) = scan_layers(pixels, w, h, matches!(pass, None | Some(3))) {
+    // A tilted RGB QR can look like a valid single QR in luminance.
+    // Give all three channels the same perspective search on each QR pass.
+    if let Some(layers) = scan_layers(pixels, w, h, matches!(pass, None | Some(0 | 4))) {
         return Ok(layers);
     }
     if w == h
@@ -91,6 +93,18 @@ fn decode(
     }
     let frame = GrayFrame::new(&luma, w, h).map_err(|e| e.to_string())?;
     if let Some(pass) = pass {
+        // Long parallel bars produce many false QR finder candidates. Try
+        // linear and stacked readers early and keep the second QR pass for
+        // mixed scenes. No detectors are permanently excluded by this hint.
+        if pass == 0 {
+            let coherence = edge_coherence(&luma, w, h);
+            if coherence > 0.5 {
+                return Ok(stream_detectors(&frame, 1));
+            }
+            if coherence > 0.1 {
+                return Ok(stream_detectors(&frame, 6));
+            }
+        }
         return Ok(stream_detectors(&frame, pass));
     }
     if let Ok(sym) = anyd::codes::qr::scan(&frame) {
@@ -105,6 +119,31 @@ fn decode(
         .into_iter()
         .flat_map(|v| interpret(v.into()))
         .collect())
+}
+
+/// Coherence of the image structure tensor, sampled on a sparse grid.
+/// Squaring the gradients treats opposite edges of a bar as one direction.
+fn edge_coherence(luma: &[u8], width: usize, height: usize) -> f64 {
+    let (mut xx, mut xy, mut yy) = (0f64, 0f64, 0f64);
+    let mut count = 0;
+    for y in (1..height - 1).step_by(3) {
+        for x in (1..width - 1).step_by(3) {
+            let i = y * width + x;
+            let dx = f64::from(luma[i + 1]) - f64::from(luma[i - 1]);
+            let dy = f64::from(luma[i + width]) - f64::from(luma[i - width]);
+            if dx * dx + dy * dy < 48. * 48. {
+                continue;
+            }
+            xx += dx * dx;
+            xy += dx * dy;
+            yy += dy * dy;
+            count += 1;
+        }
+    }
+    if count <= 100 {
+        return 0.;
+    }
+    ((xx - yy).powi(2) + 4. * xy * xy) / (xx + yy).powi(2)
 }
 
 fn rotated_grid(luma: &[u8], w: usize, h: usize, pass: Option<u32>) -> Option<Read> {
