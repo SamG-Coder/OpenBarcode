@@ -51,9 +51,7 @@ pub fn generate(
     if s.foreground == s.background {
         return Err("Choose different foreground and background colors.".into());
     }
-    if matches!(id, "qrcode" | "rgbqr" | "gridmatrix" | "datamatrix")
-        || (output == "stl" && !id.contains("pdf417"))
-    {
+    if matches!(id, "qrcode" | "rgbqr" | "gridmatrix" | "datamatrix") {
         return Grid::encode(id, data, s)?.render(s, output);
     }
     if id == "appclip" {
@@ -111,6 +109,10 @@ pub fn generate(
         return Grid::pdf(sym, data, &opts, s)?.render(s, output);
     }
     match output {
+        "stl" => {
+            let encoded = sym.encode(data, &opts).map_err(|e| e.to_string())?;
+            return Grid::from_pattern(encoded, opts.bar_height as usize, s)?.render(s, output);
+        }
         "svg" => bwipp::render_svg(sym, data, &opts).map(String::into_bytes),
         "png" => {
             // Bound allocations before entering the raster renderer.

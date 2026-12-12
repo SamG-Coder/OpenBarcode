@@ -138,8 +138,16 @@ pub fn marks(row: &[u8], threshold: u8, pitch: usize) -> Option<Read> {
             matches.push(digits)
         }
     }
-    (matches.len() == 1).then(|| Read {
-        format: "Flattermarken".into(),
-        text: matches.remove(0),
+    // An all-white digit at either end cannot be distinguished from
+    // nine extra modules of padding. Prefer the shortest plausible value.
+    let ambiguous = matches.len() > 1;
+    matches.pop().map(|text| Read {
+        format: if ambiguous {
+            "Flattermarken (possible)"
+        } else {
+            "Flattermarken"
+        }
+        .into(),
+        text,
     })
 }

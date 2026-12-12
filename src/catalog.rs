@@ -40,15 +40,7 @@ pub fn catalog() -> Vec<Format> {
                 group: sym.category(),
                 sample,
                 scan: true,
-                relief: matches!(
-                    id,
-                    "qrcode"
-                        | "datamatrix"
-                        | "azteccode"
-                        | "microqrcode"
-                        | "rectangularmicroqrcode"
-                        | "datamatrixrectangular" | "datamatrixrectangularextension" | "hanxin" | "codeone" | "azteccodecompact" | "aztecrune" | "code16k" | "code49" | "gs1qrcode" | "gs1dlqrcode" | "gs1datamatrix" | "gs1dldatamatrix" | "gs1datamatrixrectangular" | "pdf417" | "pdf417_truncated" | "micropdf417"
-                ),
+                relief: !matches!(id,"maxicode" | "ultracode" | "dotcode" | "gs1dotcode"),
             }
         })
         .collect();
@@ -59,7 +51,7 @@ pub fn catalog() -> Vec<Format> {
             group: "Postal",
             sample: "C",
             scan: true,
-            relief: false,
+            relief: true,
         },
         Format {
             id: "dxfilm",
@@ -67,7 +59,7 @@ pub fn catalog() -> Vec<Format> {
             group: "1D - Specialized",
             sample: "79-7/14A",
             scan: true,
-            relief: false,
+            relief: true,
         },
         Format {
             id: "mailmark4",
@@ -75,7 +67,7 @@ pub fn catalog() -> Vec<Format> {
             group: "Postal",
             sample: "41038422416563762EF61AH8T ",
             scan: true,
-            relief: false,
+            relief: true,
         },
         Format {
             id: "appclip",

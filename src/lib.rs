@@ -17,5 +17,5 @@ mod wasm;
 mod writer;
 
 pub use catalog::{Format, catalog};
-pub use reader::{Read, scan_rgba};
+pub use reader::{Read, scan_camera_frame, scan_rgba};
 pub use writer::{Settings, generate};

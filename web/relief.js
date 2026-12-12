@@ -76,4 +76,6 @@ export function show(canvas, bytes) {
   controls.maxDistance = 7 * r;
   controls.update();
   resize();
+  const { max, min } = geometry.boundingBox;
+  return max.x - min.x + " × " + (max.y - min.y) + " mm";
 }

@@ -57,8 +57,12 @@ function display(reads) {
     ? "Decoded locally."
     : "No readable code found. Try cropping closer or improving the contrast.";
 }
-async function decode(image, w, h, live) {
-  const ratio = Math.min(1, (live ? 640 : 4096) / Math.max(w, h));
+async function decode(image, w, h, live, index = 0) {
+  const ratio = Math.min(
+    1,
+    (live ? 640 : 8192) / Math.max(w, h),
+    Math.sqrt(16777216 / (w * h)),
+  );
   const width = Math.round(w * ratio),
     height = Math.round(h * ratio);
   if (width < 8 || height < 8) throw Error("This image is too small to read.");
@@ -72,7 +76,11 @@ async function decode(image, w, h, live) {
   const data = new Uint8Array(
     ctx.getImageData(0, 0, width, height).data.buffer,
   );
-  return call("scan", [data, width, height, live], [data.buffer]);
+  return call(
+    live ? "camera" : "scan",
+    [data, width, height, live ? index : false],
+    [data.buffer],
+  );
 }
 async function open(file) {
   if (!file) return;
@@ -134,12 +142,15 @@ async function capture() {
     camera.querySelector("span").textContent = "Stop camera";
     status.textContent = "Center one barcode in the frame and hold still.";
     // Only one frame in flight. No queue when decoding takes longer than capture.
+    let index = 0;
     while (ticket === session && stream) {
+      const started = performance.now();
       const reads = await decode(
         video,
         video.videoWidth,
         video.videoHeight,
         true,
+        index++,
       );
       if (ticket !== session) return;
       if (reads.length) {
@@ -147,7 +158,9 @@ async function capture() {
         display(reads);
         return;
       }
-      await new Promise((r) => setTimeout(r, 55));
+      await new Promise((r) =>
+        setTimeout(r, Math.max(0, 50 - (performance.now() - started))),
+      );
     }
   } catch (e) {
     if (ticket === session) {

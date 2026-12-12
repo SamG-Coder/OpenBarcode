@@ -37,6 +37,27 @@ impl From<Symbol> for Read {
 
 /// Decode an RGBA image or one camera frame. Transparent pixels composite onto white.
 pub fn scan_rgba(pixels: &[u8], w: usize, h: usize, live: bool) -> Result<Vec<Read>, String> {
+    decode(pixels, w, h, live, None)
+}
+
+/// Streaming API. Increment index once per processed frame to distribute the
+/// expensive photo detectors across the stream. An isolated grid is always tried.
+pub fn scan_camera_frame(
+    pixels: &[u8],
+    w: usize,
+    h: usize,
+    index: u32,
+) -> Result<Vec<Read>, String> {
+    decode(pixels, w, h, true, Some(index % 8))
+}
+
+fn decode(
+    pixels: &[u8],
+    w: usize,
+    h: usize,
+    live: bool,
+    pass: Option<u32>,
+) -> Result<Vec<Read>, String> {
     if w < 8 || h < 8 || w > 8192 || h > 8192 || w * h > 16_777_216 || pixels.len() != 4 * w * h {
         return Err("Invalid frame dimensions or RGBA buffer length.".into());
     }
@@ -47,7 +68,7 @@ pub fn scan_rgba(pixels: &[u8], w: usize, h: usize, live: bool) -> Result<Vec<Re
             (255 - (255 - y) * p[3] as u32 / 255) as u8
         })
         .collect();
-    if let Some(layers) = scan_layers(pixels, w, h) {
+    if let Some(layers) = scan_layers(pixels, w, h, matches!(pass, None | Some(3))) {
         return Ok(layers);
     }
     if w == h
@@ -61,7 +82,17 @@ pub fn scan_rgba(pixels: &[u8], w: usize, h: usize, live: bool) -> Result<Vec<Re
     if luma.iter().all(|&v| v.abs_diff(luma[0]) < 12) {
         return Ok(vec![]);
     }
+    // Retry exact quarter turns without interpolation. Avoid transposing
+    // large photos. On camera, distribute retries across consecutive frames.
+    if w * h <= 4_194_304
+        && let Some(read) = rotated_grid(&luma, w, h, pass)
+    {
+        return Ok(interpret(read));
+    }
     let frame = GrayFrame::new(&luma, w, h).map_err(|e| e.to_string())?;
+    if let Some(pass) = pass {
+        return Ok(stream_detectors(&frame, pass));
+    }
     if let Ok(sym) = anyd::codes::qr::scan(&frame) {
         return Ok(vec![sym.into()]);
     }
@@ -74,6 +105,55 @@ pub fn scan_rgba(pixels: &[u8], w: usize, h: usize, live: bool) -> Result<Vec<Re
         .into_iter()
         .flat_map(|v| interpret(v.into()))
         .collect())
+}
+
+fn rotated_grid(luma: &[u8], w: usize, h: usize, pass: Option<u32>) -> Option<Read> {
+    let mut rotated = Vec::with_capacity(luma.len());
+    if pass.is_none() || pass == Some(3) {
+        rotated.extend(luma.iter().rev().copied());
+        if let Some(v) = crate::sample::sample(&rotated, w) {
+            return Some(v);
+        }
+        rotated.clear();
+    }
+    if pass.is_none() || matches!(pass, Some(1 | 5)) {
+        for x in 0..w {
+            for y in (0..h).rev() {
+                rotated.push(luma[y * w + x])
+            }
+        }
+        if pass != Some(5)
+            && let Some(v) = crate::sample::sample(&rotated, h)
+        {
+            return Some(v);
+        }
+        if pass != Some(1) {
+            rotated.reverse();
+            return crate::sample::sample(&rotated, h);
+        }
+    }
+    None
+}
+
+fn stream_detectors(f: &GrayFrame<'_>, pass: u32) -> Vec<Read> {
+    use anyd::codes::*;
+    let sym = match pass {
+        0 | 4 => qr::scan(f).ok(),
+        1 | 5 => {
+            return pipeline::scan_1d(f)
+                .into_iter()
+                .flat_map(|s| interpret(s.into()))
+                .collect();
+        }
+        2 => datamatrix::scan(f).ok(),
+        3 => aztec::scan(f).ok().or_else(|| maxicode::scan(f).ok()),
+        6 => pdf417::scan(f)
+            .or_else(|| pdf417::scan_micro(f).ok())
+            .or_else(|| microqr::scan(f).ok())
+            .or_else(|| rmqr::scan(f).ok()),
+        _ => appclip::scan(f).ok(),
+    };
+    sym.into_iter().flat_map(|v| interpret(v.into())).collect()
 }
 
 // Some applications reuse a carrier with no extra identifying marks.
@@ -134,7 +214,7 @@ fn interpret(read: Read) -> Vec<Read> {
     alternatives
 }
 
-fn scan_layers(pixels: &[u8], w: usize, h: usize) -> Option<Vec<Read>> {
+fn scan_layers(pixels: &[u8], w: usize, h: usize, perspective: bool) -> Option<Vec<Read>> {
     // Require multiple distinct hues. This avoids three QR searches on
     // monochrome and uniformly tinted frames.
     let mut hues = 0u8;
@@ -156,7 +236,13 @@ fn scan_layers(pixels: &[u8], w: usize, h: usize) -> Option<Vec<Read>> {
         let frame = GrayFrame::new(&channel, w, h).ok()?;
         let mut read = crate::sample::sample(&channel, w)
             .filter(|v| v.format == "QR Code")
-            .or_else(|| anyd::codes::qr::scan(&frame).ok().map(Read::from))?;
+            .or_else(|| {
+                if perspective {
+                    anyd::codes::qr::scan(&frame).ok().map(Read::from)
+                } else {
+                    None
+                }
+            })?;
         read.format = format!("Layered RGB QR · {name}");
         layers.push(read);
     }

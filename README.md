@@ -9,12 +9,12 @@ OpenBarcode provides a Rust library and a static WebAssembly app. The browser pr
 - The catalog contains **160 entries** including variants, application profiles and composite combinations. It covers linear, retail, postal, matrix, stacked, GS1, HIBC and colour formats. Use **Formats** to see the exact list. Each entry has example data you can edit.
 - Generate PNG and SVG. Change module size, quiet zone and colours where applicable. Standard QR also supports four levels of error correction.
 - Drop or paste a barcode image in **Scan**, choose a binary STL file or permit camera access over HTTPS or localhost. For best results, fill the frame with a single upright, well-lit code and leave a clear border.
-- For a raised code, select **Formats → 3D printable** and choose a format. Rotate the preview and download **STL**. The 22 supported entries use a 1 mm module pitch, 1.6 mm base and 0.8 mm relief. Use millimetres when slicing. Dark raised faces over a light base help optical scans. Keep a copy at the original scale and orientation for the geometry reader.
+- For a raised code, select **Formats → 3D printable** and choose a format. Rotate the preview and download **STL**. The 154 supported entries use a 1 mm module pitch, 1.6 mm base and 0.8 mm relief. When either side exceeds 256 modules, the pitch drops to 0.5 mm. Verify that the printer can resolve the narrower raised faces. Use millimetres when slicing. Dark raised faces over a light base help optical scans. Keep a copy at the original scale and orientation for the geometry reader.
 - Search for **Layered RGB QR** and enter three nonempty lines. The generator places three QR symbols in separate RGB channels at the same version. Use a lossless image. The reader separates the channels and returns each payload. This is an experimental OpenBarcode layout. It does not implement JAB Code.
 
 ## Coverage and limits
 
-Each catalog entry has a clean PNG regression fixture. These exercise our writer and reader together. They do not certify standards conformance, independent reader compatibility, every legal input or camera performance. Camera and rotated-photo detection vary by format. Some specialized readers rely on aligned modules and support only a subset of encodings. Prefer a lossless original for stacked codes, dense colour codes and postal marks. No printer or physical-camera qualification is implied.
+Each catalog entry has clean PNG and SVG regression fixtures. The STL tests cover every enabled format. DotCode, GS1 DotCode, MaxiCode, Ultracode, App Clip and Layered RGB QR use colour or shapes outside the square-module STL renderer. These exercise our writer and reader together. They do not certify standards conformance, independent reader compatibility, every legal input or camera performance. Camera and rotated-photo detection vary by format. Some specialized readers rely on aligned modules and support only a subset of encodings. Prefer a lossless original for stacked codes, dense colour codes and postal marks. No printer or physical-camera qualification is implied.
 
 Some profiles share the same carrier. Results can contain check digits, raw GS1 fields with group separators or alternatives such as Code 39 Extended. Composite results separate components with a vertical bar. Review the decoded data before using it. A syntactically valid symbol does not register an identifier with a postal operator, retailer or Apple.
 
@@ -37,7 +37,7 @@ fn main() -> Result<(), String> {
 }
 ```
 
-The example uses the `image` dev dependency to unpack PNG. Pass packed RGBA8 bytes directly for a camera frame. Use `scan_stl(&bytes)` for relief files. The WASM interface in [src/wasm.rs](src/wasm.rs) passes images as typed arrays and returns small records as JSON.
+The example uses the `image` dev dependency to unpack PNG. Pass packed RGBA8 bytes to `scan_camera_frame(&pixels, width, height, index)` for video. Increment the index on each processed frame. The scanner checks the module grid on every frame and rotates through the more expensive detectors over eight frames. Use `scan_stl(&bytes)` for relief files. The WASM interface in [src/wasm.rs](src/wasm.rs) passes images as typed arrays and returns small records as JSON.
 
 ## Build and test
 
@@ -61,7 +61,7 @@ npx playwright install chromium
 npm test
 ```
 
-On Windows the browser tests use installed Microsoft Edge. Set `OPENBARCODE_URL` to test a deployed URL with a trailing slash. The browser suite reports median, 95th percentile and maximum engine time across clean examples at four pixels per module, excluding browser raster decoding and worker transport. It also exercises actual downloads and a simulated video track.
+On Windows the browser tests use installed Microsoft Edge. Set `OPENBARCODE_URL` to test a deployed URL with a trailing slash. The browser suite reports median, 95th percentile and maximum engine time across clean examples at four pixels per module, excluding browser raster decoding and worker transport. It also exercises actual downloads and a simulated video track. After building, run `npm run benchmark` to compare full and scheduled detection on a repeatable synthetic frame containing no barcode. The scheduled version distributes work across frames, so per-frame time and time to detect a particular barcode are different measurements.
 
 ## Extend the catalog
 

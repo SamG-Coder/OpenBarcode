@@ -170,3 +170,58 @@ test("WASM renders and reads the complete clean PNG catalog", async ({
   expect(report.count).toBe(Object.keys(expected).length);
   expect(report.failures).toEqual([]);
 });
+
+test("default SVGs, live frames and supported STL geometry", async ({
+  page,
+}) => {
+  const report = await page.evaluate(async (expected) => {
+    const engine = await import("./openbarcode.js");
+    await engine.default();
+    const formats = JSON.parse(engine.formats());
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const failures = [];
+    let printed = 0;
+    for (const f of formats) {
+      try {
+        const linear = f.group.startsWith("1D");
+        const opts = JSON.stringify({
+          scale: linear ? 6 : ["qrcode", "rgbqr"].includes(f.id) ? 16 : 8,
+          margin: linear ? 10 : 4,
+        });
+        const verify = (kind, json) => {
+          const actual = JSON.parse(json).map((r) => r.text);
+          if (!expected[f.id].every((v) => actual.includes(v)))
+            failures.push([f.id, kind, actual]);
+        };
+        const svg = engine.write(f.id, f.sample, opts, "svg");
+        const img = new Image();
+        img.src = URL.createObjectURL(
+          new Blob([svg], { type: "image/svg+xml" }),
+        );
+        await img.decode();
+        const w = (canvas.width = img.naturalWidth),
+          h = (canvas.height = img.naturalHeight);
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(img.src);
+        const rgba = new Uint8Array(ctx.getImageData(0, 0, w, h).data.buffer);
+        verify("svg", engine.scan(rgba, w, h, false));
+        let reads = [];
+        for (let idx = 0; idx < 8 && !reads.length; idx++)
+          reads = JSON.parse(engine.camera_frame(rgba, w, h, idx));
+        verify("live", JSON.stringify(reads));
+        if (f.relief) {
+          const stl = engine.write(f.id, f.sample, opts, "stl");
+          verify("stl", engine.read_stl(stl));
+          printed++;
+        }
+      } catch (err) {
+        failures.push([f.id, err.message]);
+      }
+    }
+    return { failures, printed };
+  }, expected);
+  console.log("SVG and camera engine pass with binary STL checks", report);
+  expect(report.failures).toEqual([]);
+  expect(report.printed).toBeGreaterThanOrEqual(154);
+});

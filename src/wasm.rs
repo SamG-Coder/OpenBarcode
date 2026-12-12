@@ -27,3 +27,13 @@ pub fn scan(pixels: &[u8], width: usize, height: usize, live: bool) -> Result<St
 pub fn read_stl(bytes: &[u8]) -> Result<String, JsError> {
     json(scan_stl(bytes))
 }
+
+#[wasm_bindgen]
+pub fn camera_frame(
+    pixels: &[u8],
+    width: usize,
+    height: usize,
+    index: u32,
+) -> Result<String, JsError> {
+    json(crate::scan_camera_frame(pixels, width, height, index))
+}

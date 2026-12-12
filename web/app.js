@@ -112,7 +112,7 @@ function guide() {
     );
   if (output.value === "STL")
     hints.push(
-      "Raised STL · 1 mm per module, 1.6 mm base, 0.8 mm relief. For camera scans, print the raised faces in a darker color.",
+      "Raised STL · 1.6 mm base, 0.8 mm relief. Module pitch is 1 mm, or 0.5 mm above 256 modules. For camera scans, print the raised faces in a darker color.",
     );
   if (!selected.scan)
     hints.push(
@@ -156,9 +156,9 @@ function refresh() {
           const { show } = await import("./relief.js");
           if (token !== version) return;
           get("relief").hidden = false;
-          show(get("relief"), bytes);
+          const size = show(get("relief"), bytes);
           get("dimensions").textContent =
-            selected.name + "　·　Drag to rotate　·　Scroll to zoom";
+            size + "　·　Drag to rotate　·　Scroll to zoom";
           get("message").hidden = true;
           save.disabled = false;
           return;

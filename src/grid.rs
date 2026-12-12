@@ -18,6 +18,52 @@ pub(crate) struct Grid {
 }
 
 impl Grid {
+    /// Flatten square modules, bar runs and postal tracks without rasterizing an image.
+    pub(crate) fn from_pattern(
+        pattern: bwipp::Encoded,
+        height: usize,
+        s: &Settings,
+    ) -> Result<Self, String> {
+        use bwipp::{Encoded::*, encoding::Bar4State};
+        let ink = |on| if on { s.foreground } else { s.background };
+        let expand = |runs: &[u8]| {
+            runs.iter()
+                .enumerate()
+                .flat_map(|(i, n)| std::iter::repeat_n(i % 2 == 0, *n as usize))
+                .collect::<Vec<_>>()
+        };
+        let grid = match pattern {
+            Matrix(m) => Self::new(m.width(), m.height(), |x, y| ink(m.get(x, y))),
+            Linear(p) => {
+                if p.total_width() > 512 {
+                    return Err("The barcode exceeds 512 modules.".into());
+                }
+                Self::bars(&expand(&p.bars), s, height)
+            }
+            Stacked(p) => {
+                let width = p.width() as usize;
+                let rows: Vec<_> = p.rows.iter().map(|r| expand(&r.bars)).collect();
+                let pitch = height + 1;
+                if rows.is_empty() || width > 512 || rows.len() * pitch > 513 {
+                    return Err("The symbol exceeds the print area.".into());
+                }
+                Self::new(width, rows.len() * pitch - 1, |x, y| {
+                    ink(y % pitch < height && rows[y / pitch].get(x) == Some(&true))
+                })
+            }
+            Postal4State(p) => Self::new((p.bars.len() * 2).saturating_sub(1), 8, |x, y| {
+                ink(x % 2 == 0
+                    && match p.bars[x / 2] {
+                        Bar4State::Full => true,
+                        Bar4State::Ascender => y < 5,
+                        Bar4State::Descender => y >= 3,
+                        Bar4State::Tracker => (3..5).contains(&y),
+                    })
+            }),
+            _ => return Err("This format requires a different surface geometry.".into()),
+        };
+        Ok(grid)
+    }
     pub(crate) fn tracks(id: &str, data: &str, s: &Settings) -> Result<Self, String> {
         let encoded = if id == "dxfilm" {
             let e = anyd::codes::dxfilm::DxFilmEncoder::new();
@@ -136,25 +182,7 @@ impl Grid {
                 let symbol = e.build_text(data).map_err(|e| e.to_string())?;
                 matrices.push(e.encode(&symbol).map_err(|e| e.to_string())?);
             }
-            _ => {
-                if !crate::catalog().iter().any(|f| f.id == id && f.relief) {
-                    return Err("Choose a matrix format for 3D printing.".into());
-                }
-                let sym = bwipp::Symbology::from_id(id).ok_or("Unknown format.")?;
-                let bwipp::Encoded::Matrix(m) = sym
-                    .encode(data, &Default::default())
-                    .map_err(|e| e.to_string())?
-                else {
-                    return Err("Expected a matrix.".into());
-                };
-                return Ok(Self::new(m.width(), m.height(), |x, y| {
-                    if m.get(x, y) {
-                        s.foreground
-                    } else {
-                        s.background
-                    }
-                }));
-            }
+            _ => return Err("Unsupported matrix.".into()),
         }
         let layers: Vec<_> = matrices
             .iter()
@@ -249,7 +277,7 @@ impl Grid {
                     .map_err(|e| e.to_string())?;
                 Ok(bytes)
             }
-            "stl" if w <= 256 && h <= 256 && w * h <= 54000 => Ok(crate::relief::encode(self, s)),
+            "stl" if w <= 512 && h <= 512 && w * h <= 54000 => Ok(crate::relief::encode(self, s)),
             "stl" => Err(
                 "Reduce data or margin to fit the 256 mm print bed and 54,000 cell limit.".into(),
             ),

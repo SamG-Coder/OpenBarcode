@@ -1,4 +1,4 @@
-//! A 1 mm pitch, 1.6 mm plate with 0.8 mm raised modules.
+//! A 1 mm pitch (0.5 mm for wide symbols), 1.6 mm plate and 0.8 mm relief.
 //! Each raised top is inset by 0.05 mm. Diagonal neighbours therefore
 //! never create a non-manifold vertical edge at a shared corner.
 use crate::{Read, Settings, grid::Grid, scan_rgba};
@@ -29,7 +29,12 @@ impl Mesh {
 pub(crate) fn encode(grid: &Grid, s: &Settings) -> Vec<u8> {
     let pad = s.margin as usize;
     let (w, h) = (grid.w + 2 * pad, grid.h + 2 * pad);
+    let pitch = if w.max(h) > 256 { 0.5 } else { 1. };
     let mut mesh = Mesh(vec![0; 84]);
+    mesh.0.reserve(
+        (4 * w * h + 4 * w + 4 * h + 8 * grid.cells.iter().filter(|&&c| c == s.foreground).count())
+            * 50,
+    );
     for y in 0..h {
         for x in 0..w {
             let row = h - y - 1;
@@ -39,12 +44,12 @@ pub(crate) fn encode(grid: &Grid, s: &Settings) -> Vec<u8> {
                 && row < pad + grid.h
                 && grid.cells[(row - pad) * grid.w + x - pad] == s.foreground;
             let corners = |d: f32, z| {
-                let (a, b) = (x as f32, y as f32);
+                let (a, b) = (x as f32 * pitch, y as f32 * pitch);
                 [
                     [a + d, b + d, z],
-                    [a + 1. - d, b + d, z],
-                    [a + 1. - d, b + 1. - d, z],
-                    [a + d, b + 1. - d, z],
+                    [a + pitch - d, b + d, z],
+                    [a + pitch - d, b + pitch - d, z],
+                    [a + d, b + pitch - d, z],
                 ]
             };
             let base = corners(0., 0.);
@@ -108,8 +113,21 @@ pub fn scan_stl(bytes: &[u8]) -> Result<Vec<Read>, String> {
     }
     // Sample the relief at the module pitch. The two triangles on each
     // plateau both cover the same cell and write the same value.
-    let (w, h) = (size[0].round() as usize, size[1].round() as usize);
-    if !(8..=256).contains(&w) || !(8..=256).contains(&h) {
+    // Each bottom facet spans exactly one module in both horizontal axes.
+    let base = triangles
+        .clone()
+        .find(|tri| tri.iter().all(|p| (p[2] - min[2]).abs() < 0.001))
+        .ok_or(invalid)?;
+    let pitch = base.iter().map(|v| v[0]).fold(f32::NEG_INFINITY, f32::max)
+        - base.iter().map(|v| v[0]).fold(f32::INFINITY, f32::min);
+    if !(0.49..=1.01).contains(&pitch) {
+        return Err(invalid.into());
+    }
+    let (w, h) = (
+        (size[0] / pitch).round() as usize,
+        (size[1] / pitch).round() as usize,
+    );
+    if !(2..=512).contains(&w) || !(2..=512).contains(&h) || w * h > 54000 {
         return Err(invalid.into());
     }
     const SCALE: usize = 6;
@@ -120,7 +138,7 @@ pub fn scan_stl(bytes: &[u8]) -> Result<Vec<Read>, String> {
         }
         let cx = tri.iter().map(|p| p[0] - min[0]).sum::<f32>() / 3.;
         let cy = tri.iter().map(|p| max[1] - p[1]).sum::<f32>() / 3.;
-        let (x, y) = (cx as usize, cy as usize);
+        let (x, y) = ((cx / pitch) as usize, (cy / pitch) as usize);
         if x >= w || y >= h {
             continue;
         }

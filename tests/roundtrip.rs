@@ -79,6 +79,27 @@ fn relief_edges_pair_with_opposite_winding() {
 }
 
 #[test]
+fn reads_quarter_turns() {
+    for (id, text) in [
+        ("datamatrix", "turned"),
+        ("code128", "2026-A"),
+        ("qrcode", "Rotation"),
+        ("pdf417", "123 ABC"),
+        ("azteccode", "Rotation"),
+        ("gridmatrix", "Rust"),
+    ] {
+        let png = generate(id, text, &Settings::default(), "png").unwrap();
+        let image = image::load_from_memory(&png).unwrap();
+        for rotated in [image.rotate90(), image.rotate180(), image.rotate270()] {
+            let rgba = rotated.to_rgba8();
+            let reads =
+                scan_rgba(&rgba, rgba.width() as usize, rgba.height() as usize, false).unwrap();
+            assert!(reads.iter().any(|v| v.text == text), "{id} {reads:?}");
+        }
+    }
+}
+
+#[test]
 fn independent_payloads() {
     let mut failures = vec![];
     for (id, text) in [
