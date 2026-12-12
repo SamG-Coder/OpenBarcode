@@ -1,4 +1,10 @@
-import { pages, guide as pageGuide, origin, pathFor } from "./pages.js";
+import {
+  pages,
+  guide as pageGuide,
+  origin,
+  pathFor,
+  generatorLink,
+} from "./pages.js";
 const root = new URL("./", import.meta.url);
 document.querySelector("base").href = root.href;
 import {
@@ -358,8 +364,9 @@ function renderLibrary() {
     " formats · Image reading is tested on clean samples. Camera results depend on lighting and alignment.";
   get("library").replaceChildren(
     ...visible.map((f) => {
-      const b = document.createElement("button");
+      const b = document.createElement("a");
       b.className = "format";
+      b.href = generatorLink(f.id, get("support").value === "relief");
       const label = document.createElement("strong"),
         group = document.createElement("small"),
         flags = document.createElement("div");
@@ -376,11 +383,12 @@ function renderLibrary() {
         flags.append(tag);
       }
       b.append(label, group, flags);
-      b.onclick = () => {
-        location.hash =
-          "generate/" +
-          f.id +
-          (get("support").value === "relief" ? "/stl" : "");
+      b.onclick = (e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)
+          return;
+        e.preventDefault();
+        history.pushState(null, "", b.href);
+        route();
       };
       return b;
     }),

@@ -83,6 +83,7 @@ test("deep links select the right generator and preserve legacy routes", async (
   await expect(page.locator("#scan")).toBeVisible();
   await page.click('[data-route="formats"]');
   await expect(page.locator("#formats")).toBeVisible();
+  await expect(page.locator("#library a")).toHaveCount(160);
   await page.goBack();
   await expect(page.locator("#scan")).toBeVisible();
   await page.click('[data-route="stocktake"]');

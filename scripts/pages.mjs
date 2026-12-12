@@ -1,5 +1,5 @@
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { pages, origin, pathFor, guide } from "../web/pages.js";
+import { pages, origin, pathFor, guide, generatorLink } from "../web/pages.js";
 import { formats, initSync } from "../dist/openbarcode.js";
 
 const escape = (s) =>
@@ -103,10 +103,7 @@ function catalog() {
   initSync({ module: readFileSync("dist/openbarcode_bg.wasm") });
   return JSON.parse(formats())
     .map((f) => {
-      const slug = Object.keys(pages).find(
-        (k) => pages[k].id === f.id && !pages[k].output,
-      );
-      const href = slug ? "./" + pathFor(slug) : "./#generate/" + f.id;
+      const href = generatorLink(f.id);
       return (
         '<a class="format" href="' +
         href +

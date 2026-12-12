@@ -120,6 +120,14 @@ export const pages = {
   },
 };
 export const pathFor = (key) => (key ? key + "/" : "");
+export function generatorLink(id, print = false) {
+  const slug = Object.keys(pages).find(
+    (k) => pages[k].id === id && (pages[k].output === "STL") === print,
+  );
+  return slug
+    ? "./" + pathFor(slug)
+    : "./#generate/" + id + (print ? "/stl" : "");
+}
 export function guide(key) {
   const p = pages[key];
   return (

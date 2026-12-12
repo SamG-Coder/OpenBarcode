@@ -37,6 +37,9 @@ export function layout(def) {
     "expected",
     "variance",
     "source",
+    "count site",
+    "count reference",
+    "scanned by",
   ]);
   const fields = def.fields.map((f) => {
     const label = text(f.label, 40).trim();

@@ -91,10 +91,9 @@
 }
 .summary {
   display: grid;
-  grid-template-columns: minmax(220px, 2.4fr) repeat(
-      3,
-      minmax(102px, 1fr)
-    ) max-content;
+  grid-template-columns:
+    minmax(220px, 2.4fr) repeat(3, minmax(102px, 1fr))
+    max-content;
   padding: 21px 24px;
   gap: 14px;
 }
@@ -637,10 +636,9 @@
 }
 @media (max-width: 960px) {
   .summary {
-    grid-template-columns: minmax(150px, 1.7fr) repeat(
-        3,
-        minmax(70px, 1fr)
-      ) auto;
+    grid-template-columns:
+      minmax(150px, 1.7fr) repeat(3, minmax(70px, 1fr))
+      auto;
     padding: 18px;
     gap: 8px;
   }
