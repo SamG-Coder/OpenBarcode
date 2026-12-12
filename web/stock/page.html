@@ -1,0 +1,221 @@
+<main class="wrap stock">
+  <div class="heading">
+    <div class="stock-title">
+      <h1>Stocktake</h1>
+      <span id="save-state" role="status">Opening saved counts…</span>
+    </div>
+    <div class="actions">
+      <button class="bordered" id="sessions">
+        <i data-lucide="history"></i>Sessions
+      </button>
+      <button class="bordered" id="new-session">
+        <i data-lucide="plus"></i>New count
+      </button>
+      <button class="primary" id="export" disabled>
+        <i data-lucide="download"></i>Export<i data-lucide="chevron-down"></i>
+      </button>
+    </div>
+  </div>
+  <p id="stock-error" class="notice" hidden role="alert"></p>
+  <div id="desk" inert>
+    <section class="panel summary" aria-label="Current stocktake">
+      <div class="count-name">
+        <div class="count-mark"><i data-lucide="clipboard-list"></i></div>
+        <div>
+          <div class="overline" id="phase">Current session</div>
+          <button id="rename" title="Edit session details">
+            <span id="session-name">Inventory count</span
+            ><i data-lucide="pencil"></i></button
+          ><small id="session-info"></small>
+        </div>
+      </div>
+      <div class="metric">
+        <span><i data-lucide="package"></i>Units</span><b id="units">0</b>
+      </div>
+      <div class="metric">
+        <span><i data-lucide="boxes"></i>Groups</span><b id="groups">0</b>
+      </div>
+      <div class="metric">
+        <span><i data-lucide="scan-line"></i>Records</span><b id="records">0</b>
+      </div>
+      <button id="finish" class="bordered">
+        <i data-lucide="check-check"></i>Finish count
+      </button>
+    </section>
+    <div class="count-grid">
+      <section class="panel capture-panel">
+        <div class="row">
+          <h2><i data-lucide="scan-barcode"></i>Scan items</h2>
+          <button id="layouts" class="link">
+            <i data-lucide="sliders-horizontal"></i>Layouts
+          </button>
+        </div>
+        <label class="field"
+          >Scan layout<select id="layout" aria-label="Scan layout"></select
+        ></label>
+        <div id="steps"></div>
+        <div id="closed" class="info" hidden>
+          This count is complete. Reopen it to record more items.
+        </div>
+        <div id="capture-tools">
+          <div id="camera-area" hidden>
+            <video id="preview" playsinline muted></video>
+            <span class="reticle"></span>
+            <button class="icon" id="stop-camera" aria-label="Stop camera">
+              <i data-lucide="x"></i>
+            </button>
+            <small id="camera-hint" role="status"
+              >Position the code in the frame</small
+            >
+          </div>
+          <form id="scan-form">
+            <div class="row field">
+              <label for="scan-input" id="scan-label">Barcode</label
+              ><span id="step-hint" class="subtle"></span>
+            </div>
+            <div class="entry-box">
+              <i data-lucide="barcode"></i>
+              <input
+                id="scan-input"
+                autocomplete="off"
+                maxlength="8192"
+                placeholder="Scan or type a barcode"
+                spellcheck="false"
+                autocapitalize="off"
+                required
+                enterkeyhint="go"
+              />
+              <button
+                class="primary"
+                type="submit"
+                id="enter"
+                title="Submit value (Enter)"
+                aria-label="Submit scan"
+              >
+                <i data-lucide="arrow-right"></i>
+              </button>
+            </div>
+            <div class="row qty" id="qty-row">
+              <label for="qty">Quantity per scan</label>
+              <div class="stepper">
+                <button id="minus" type="button" aria-label="Decrease quantity">
+                  <i data-lucide="minus"></i></button
+                ><input
+                  id="qty"
+                  type="number"
+                  min="1"
+                  max="999999999"
+                  inputmode="numeric"
+                  value="1"
+                  required
+                /><button
+                  id="plus"
+                  type="button"
+                  aria-label="Increase quantity"
+                >
+                  <i data-lucide="plus"></i>
+                </button>
+              </div>
+            </div>
+          </form>
+          <div class="scan-actions">
+            <button id="start-camera" class="primary">
+              <i data-lucide="camera"></i><span>Start camera</span>
+            </button>
+            <button
+              id="upload-code"
+              class="bordered"
+              title="Read a barcode image"
+              aria-label="Read a barcode image"
+            >
+              <i data-lucide="image-up"></i>
+            </button>
+            <input id="image" type="file" accept="image/*" hidden />
+          </div>
+          <p class="scan-tip" id="tip" role="status">
+            Use a camera, upload an image or scan with a keyboard scanner and
+            press Enter.
+          </p>
+        </div>
+      </section>
+      <section class="panel counts-panel">
+        <div class="table-top">
+          <div class="tabs">
+            <button data-tab="counts" aria-pressed="true">Counts</button
+            ><button data-tab="log" aria-pressed="false">Scan log</button>
+          </div>
+          <div class="actions">
+            <button class="link" id="undo">
+              <i data-lucide="undo-2"></i>Undo</button
+            ><button class="bordered" id="import">
+              <i data-lucide="upload"></i>Import
+            </button>
+          </div>
+        </div>
+        <div id="toolbar">
+          <label class="entry-box"
+            ><i data-lucide="search"></i
+            ><input
+              id="filter"
+              type="search"
+              autocomplete="off"
+              placeholder="Search items…"
+              aria-label="Search items"
+          /></label>
+          <button id="diff" aria-pressed="false" class="bordered" hidden>
+            Variances
+          </button>
+        </div>
+        <div id="comparison" hidden></div>
+        <div class="table-scroll">
+          <table id="ledger">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="no-items" id="empty">
+          <div class="empty-icon"><i data-lucide="package-open"></i></div>
+          <h3 id="empty-title">Ready for your first scan</h3>
+          <p id="empty-copy">
+            Scan an item to start counting, or import expected quantities to
+            check for differences.
+          </p>
+          <button id="expected" class="link">
+            <i data-lucide="file-spreadsheet"></i>Import expected stock
+          </button>
+        </div>
+        <div class="pagination" id="pages">
+          <span id="range"></span
+          ><button id="prev" class="icon" aria-label="Previous page">
+            <i data-lucide="chevron-left"></i></button
+          ><button id="next" class="icon" aria-label="Next page">
+            <i data-lucide="chevron-right"></i>
+          </button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="storage">
+    <i data-lucide="shield-check"></i
+    ><span
+      >Saved in this browser on this device. Export a JSON backup before
+      clearing site data or switching devices.</span
+    >
+  </div>
+  <dialog id="popup" aria-labelledby="popup-title">
+    <div class="row">
+      <h2 id="popup-title"></h2>
+      <button id="dismiss" aria-label="Close dialog" class="icon">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+    <form id="popup-form">
+      <div id="popup-content"></div>
+      <p id="popup-error" class="notice" hidden role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" id="cancel" class="bordered">Cancel</button
+        ><button type="submit" class="primary" id="confirm">Save</button>
+      </div>
+    </form>
+  </dialog>
+</main>

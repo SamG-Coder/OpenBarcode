@@ -1200,3 +1200,75 @@ dialog::backdrop {
     margin-top: 21px;
   }
 }
+/* Public tool guides and links remain readable before WASM starts. */
+.guide {
+  margin-top: 34px;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.guide h2 {
+  font-size: 17px;
+  margin-bottom: 9px;
+}
+.guide p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+  max-width: 90ch;
+  margin: 6px 0;
+}
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 22px;
+  margin-top: 17px;
+}
+.related a {
+  color: var(--accent);
+  font-weight: 540;
+  font-size: 13px;
+}
+.related a:hover {
+  text-decoration: underline;
+}
+nav {
+  gap: 25px;
+}
+@media (max-width: 1050px) {
+  nav {
+    gap: 16px;
+    position: static;
+    transform: none;
+  }
+}
+@media (max-width: 850px) {
+  nav a {
+    gap: 5px;
+    font-size: 13px;
+  }
+  nav {
+    gap: 13px;
+  }
+}
+@media (max-width: 760px) {
+  nav {
+    gap: 2px;
+  }
+  nav a {
+    padding: 0 1px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 440px) {
+  nav a svg.lucide {
+    display: none;
+  }
+  nav a {
+    font-size: 13px;
+  }
+}
+@media (max-width: 345px) {
+  nav a {
+    font-size: 12px;
+  }
+}

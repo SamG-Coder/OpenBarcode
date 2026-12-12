@@ -3,11 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta
-      name="description"
-      content="Generate and scan barcodes locally with Rust and WebAssembly. Export PNG, SVG and 3D-printable STL files."
-    />
-    <title>OpenBarcode · Barcode generator and scanner</title>
+    <!-- metadata -->
     <link rel="icon" href="./logo.svg" />
     <link
       rel="preload"
@@ -22,15 +18,22 @@
   <body>
     <header>
       <div class="wrap top">
-        <a href="#generate" class="brand"
+        <a href="./" class="brand"
           ><img src="./logo.svg" width="36" height="36" alt="" />OpenBarcode</a
         >
         <nav aria-label="Workspace">
-          <a href="#generate" aria-current="page"
+          <a href="./" data-route="generate"
             ><i data-lucide="square-plus"></i>Generate</a
           >
-          <a href="#scan"><i data-lucide="scan-line"></i>Scan</a>
-          <a href="#formats"><i data-lucide="layout-grid"></i>Formats</a>
+          <a href="./scan/" data-route="scan"
+            ><i data-lucide="scan-line"></i>Scan</a
+          >
+          <a href="./formats/" data-route="formats"
+            ><i data-lucide="layout-grid"></i>Formats</a
+          >
+          <a href="./stocktake/" data-route="stocktake"
+            ><i data-lucide="clipboard-check"></i>Stocktake</a
+          >
         </nav>
         <div class="tools">
           <button
@@ -252,7 +255,7 @@
           <h2><i data-lucide="scan-line"></i>Scan results</h2>
           <p id="status" role="status"></p>
           <div id="results"></div>
-          <a class="link" href="#formats"
+          <a class="link" href="./formats/"
             >View supported formats <i data-lucide="arrow-right"></i
           ></a>
         </div>
@@ -284,6 +287,7 @@
         <div id="library"></div>
       </section>
     </main>
+    <section class="wrap guide" id="guide"><!-- guide --></section>
     <footer class="wrap">
       <div><i data-lucide="cpu"></i>Powered by Rust &amp; WebAssembly</div>
       <a href="#generate/qrcode/stl"><i data-lucide="box"></i>3D print</a>

@@ -1,6 +1,6 @@
 # OpenBarcode
 
-[Generate a barcode](https://samg-coder.github.io/OpenBarcode/) · [Scan a file or use a camera](https://samg-coder.github.io/OpenBarcode/#scan) · [Browse the catalog](https://samg-coder.github.io/OpenBarcode/#formats)
+[Generate a barcode](https://samg-coder.github.io/OpenBarcode/) · [Scan a file or use a camera](https://samg-coder.github.io/OpenBarcode/scan/) · [Browse the catalog](https://samg-coder.github.io/OpenBarcode/formats/) · [Run a stocktake](https://samg-coder.github.io/OpenBarcode/stocktake/)
 
 OpenBarcode provides a Rust library and a static WebAssembly app. The browser processes text, images, meshes and video locally in a dedicated worker. The site serves the app and its fonts. It does not receive barcode contents or camera frames.
 
@@ -9,8 +9,28 @@ OpenBarcode provides a Rust library and a static WebAssembly app. The browser pr
 - The catalog contains **160 entries** including variants, application profiles and composite combinations. It covers linear, retail, postal, matrix, stacked, GS1, HIBC and colour formats. Use **Formats** to see the exact list. Each entry has example data you can edit.
 - Generate PNG and SVG. Change module size, quiet zone and colours where applicable. Standard QR also supports four levels of error correction.
 - Drop or paste a barcode image in **Scan**, choose a binary STL file or permit camera access over HTTPS or localhost. For best results, fill the frame with a single upright, well-lit code and leave a clear border.
-- [Open a raised QR](https://samg-coder.github.io/OpenBarcode/#generate/qrcode/stl) or select **Formats → 3D printable** and choose a format. Rotate the preview and download **STL**. The 157 supported entries use a 1 mm module pitch, 1.6 mm base and 0.8 mm relief. When either side exceeds 256 modules, the pitch drops to 0.5 mm. Verify that the printer can resolve the narrower raised faces. Use millimetres when slicing. Dark raised faces over a light base help optical scans. Keep a copy at the original scale and orientation for the geometry reader.
-- Open [Layered RGB QR](https://samg-coder.github.io/OpenBarcode/#generate/rgbqr) and enter three nonempty lines. The generator places three QR symbols in separate RGB channels at the same version. Use a lossless image. The reader separates the channels and returns each payload. This is an experimental OpenBarcode layout. It does not implement JAB Code.
+- [Open a raised QR](https://samg-coder.github.io/OpenBarcode/3d-barcodes/) or select **Formats → 3D printable** and choose a format. Rotate the preview and download **STL**. The 157 supported entries use a 1 mm module pitch, 1.6 mm base and 0.8 mm relief. When either side exceeds 256 modules, the pitch drops to 0.5 mm. Verify that the printer can resolve the narrower raised faces. Use millimetres when slicing. Dark raised faces over a light base help optical scans. Keep a copy at the original scale and orientation for the geometry reader.
+- Open [Layered RGB QR](https://samg-coder.github.io/OpenBarcode/layered-rgb-qr/) and enter three nonempty lines. The generator places three QR symbols in separate RGB channels at the same version. Use a lossless image. The reader separates the channels and returns each payload. This is an experimental OpenBarcode layout. It does not implement JAB Code.
+
+## Stocktake workflow
+
+1. Open [Stocktake](https://samg-coder.github.io/OpenBarcode/stocktake/). Use **New count** or edit the current session name to set the site, operator and count reference.
+2. Start with **Item count**, **Location & item**, **Batch & quantity** or **Serial tracking**. Under **Layouts**, build a reusable sequence with up to 12 named fields. Each field becomes a file column. Reorder fields, keep values between scans, choose the default view and file type, and optionally scan the quantity last. Mark a field unique to reject a second scan of the same serial in this session. Unique records always count one unit.
+3. Type or scan into the input with an Enter suffix, choose an image or allow camera access. To count the same label again on camera, remove it from view and present it again. Click a kept field to change it. A row is saved when the entire sequence is complete. Matching fields group by exact text, including leading zeroes.
+4. Choose **Import → Expected stock** for a CSV template tailored to the layout. Include one row per group and an integer **Expected** column. Missing groups count as zero. Unlisted stock has an expected quantity of zero. Review **Variances** and use **Scan log** to edit individual entries.
+5. **Finish count** locks records until you reopen the session. **Sessions** lists previous counts. Export includes all records, even while a filter is active.
+
+| Export | Contents |
+| --- | --- |
+| Excel (.xlsx) | Counts, Scan log, Summary and Changes. Barcodes are text, quantities are numbers and nonzero variances are highlighted. |
+| CSV or TSV | Choose grouped totals, individual records or the change history. Import barcode columns as text. Formula-like strings receive an apostrophe. |
+| JSON backup | Restore a separate copy of a session with its layout, counts, expected stock and changes. Use **Layouts** to download a blank layout independently. |
+
+Storage uses IndexedDB on the current browser and origin. The app checks for changes by other tabs before writing. Keep regular backups. Clearing site data or losing the device can remove unexported counts. Backup files contain the inventory and operator information in plain text. The operator name is self-reported. The change history is for local review and is editable through backups. There is no login, cross-device sync, access control or tamper-proof audit service.
+
+## Site structure
+
+The production build writes individual HTML documents and [a sitemap](https://samg-coder.github.io/OpenBarcode/sitemap.xml). Edit the page definitions in [web/pages.js](web/pages.js) and the HTML builder in [scripts/pages.mjs](scripts/pages.mjs). The format directory uses the same Rust catalog as the app. Update the production origin if hosting a fork. The stocktake module loads the Rust [file engine](crates/stocktake/src/lib.rs) in a separate worker when a spreadsheet or delimited file is needed.
 
 ## Coverage and limits
 
@@ -54,8 +74,8 @@ npm start
 Open [the local site](http://127.0.0.1:4141/OpenBarcode/). The build writes deployable files to `dist/`. The site uses relative URLs. The [Pages workflow](.github/workflows/pages.yml) builds and tests changes, then publishes successful pushes to main.
 
 ```sh
-cargo fmt --check
-cargo test --release --locked
+cargo fmt -p openbarcode -p stocktake --check
+cargo test --workspace --release --locked
 cargo run --release --example coverage
 npx playwright install chromium
 npm test

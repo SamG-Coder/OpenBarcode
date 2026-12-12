@@ -1,8 +1,12 @@
+import { pages, guide as pageGuide, origin, pathFor } from "./pages.js";
+const root = new URL("./", import.meta.url);
+document.querySelector("base").href = root.href;
 import {
   createIcons,
   SquarePlus,
   ScanLine,
   LayoutGrid,
+  ClipboardCheck,
   Moon,
   Sun,
   ArrowUpRight,
@@ -34,6 +38,7 @@ const icons = {
   SquarePlus,
   ScanLine,
   LayoutGrid,
+  ClipboardCheck,
   Moon,
   Sun,
   ArrowUpRight,
@@ -284,7 +289,7 @@ function buildShortcuts() {
       if (id === "all") {
         b.insertAdjacentHTML("beforeend", '<i data-lucide="grid-2x2"></i>');
         b.append("All formats");
-        b.onclick = () => (location.hash = "formats");
+        b.onclick = () => navigate("formats");
       } else {
         const f = find(id),
           symbol = new Image();
@@ -382,34 +387,71 @@ function renderLibrary() {
   );
 }
 // Link only to formats and output modes. Never put barcode content in URLs.
+function metadata(key) {
+  const p = pages[key],
+    url = origin + pathFor(key);
+  get("title").textContent = p.heading;
+  if (document.body.dataset.page === key) return;
+  document.body.dataset.page = key;
+  document.title = p.title;
+  document.querySelector('link[rel="canonical"]').href = url;
+  for (const tag of document.querySelectorAll(
+    'meta[name="description"],meta[property="og:description"],meta[name="twitter:description"]',
+  ))
+    tag.content = p.description;
+  for (const tag of document.querySelectorAll(
+    'meta[property="og:title"],meta[name="twitter:title"]',
+  ))
+    tag.content = p.title;
+  document.querySelector('meta[property="og:url"]').content = url;
+  get("guide").innerHTML = pageGuide(key);
+  // The build supplies the structured data for each document. A client-side
+  // transition should not keep the previous document's entity.
+  document.querySelector('script[type="application/ld+json"]')?.remove();
+}
 function updateLink() {
-  history.replaceState(
-    null,
-    "",
-    "#generate/" + selected.id + "/" + output.value.toLowerCase(),
-  );
+  const hash = "#generate/" + selected.id + "/" + output.value.toLowerCase();
+  history.replaceState(null, "", new URL(hash, root));
+  metadata("");
+}
+function navigate(key) {
+  history.pushState(null, "", new URL(pathFor(key), root));
+  route();
 }
 function route() {
-  const names = {
-    generate: "Barcode generator",
-    scan: "Barcode scanner",
-    formats: "Barcode formats",
-  };
   const [hash, id, requested] = location.hash.slice(1).split("/");
-  const page = Object.hasOwn(names, hash) ? hash : "generate";
-  if (page === "generate" && find(id)) {
-    select(id);
-    const format = Object.hasOwn(types, requested) ? requested : "png";
-    output.value =
-      format === "stl" && !selected.relief ? "PNG" : format.toUpperCase();
+  const path = location.pathname.slice(root.pathname.length).replace(/\/$/, "");
+  let key = Object.hasOwn(pages, path) ? path : "";
+  if (hash === "stocktake") {
+    location.replace(new URL("stocktake/", root));
+    return;
+  }
+  if (hash === "generate" || hash === "formats" || hash === "scan") {
+    key = hash === "generate" ? "" : hash;
+    history.replaceState(
+      null,
+      "",
+      new URL(pathFor(key) + (id ? location.hash : ""), root),
+    );
+  }
+  const state = pages[key],
+    page = ["scan", "formats"].includes(key) ? key : "generate";
+  const formatId = id || state.id;
+  if (page === "generate" && find(formatId)) {
+    select(formatId);
+    const format = Object.hasOwn(types, requested)
+      ? requested.toUpperCase()
+      : state.output || "PNG";
+    output.value = format === "STL" && !selected.relief ? "PNG" : format;
     refresh();
   }
-  get("title").textContent = names[page];
-  for (const id of Object.keys(names)) get(id).hidden = id !== page;
-  document.querySelectorAll("nav a").forEach((a) => {
-    if (a.hash === "#" + page) a.setAttribute("aria-current", "page");
+  metadata(key);
+  for (const id of ["generate", "scan", "formats"])
+    get(id).hidden = id !== page;
+  for (const a of document.querySelectorAll("nav a")) {
+    if (a.dataset.route === page) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
-  });
+  }
   if (page !== "scan") stop();
   if (page === "formats") renderLibrary();
   window.scrollTo(0, 0);
@@ -491,6 +533,17 @@ function bind() {
       toast(e.message);
     }
   };
+  for (const a of document.querySelectorAll(
+    "nav a:not([data-route=stocktake])",
+  )) {
+    a.addEventListener("click", (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)
+        return;
+      e.preventDefault();
+      navigate(a.dataset.route === "generate" ? "" : a.dataset.route);
+    });
+  }
+  window.addEventListener("popstate", route);
   window.addEventListener("hashchange", route);
 }
 get("theme").onclick = () => {

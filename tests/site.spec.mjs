@@ -41,12 +41,12 @@ test("PNG, SVG and STL downloads return the original payload", async ({
       await expect(page.locator("#relief")).toBeVisible();
       await page.screenshot({ path: "test-results/stl-preview.png" });
     }
-    await page.click("nav a[href='#scan']");
+    await page.click("nav a[data-route='scan']");
     await page.setInputFiles("#file", file);
     await expect(page.locator("#results")).toContainText(
       "Local barcode test 406",
     );
-    await page.click("nav a[href='#generate']");
+    await page.click("nav a[data-route='generate']");
   }
 });
 test("formats, invalid input, recovery and theme", async ({ page }) => {
@@ -63,7 +63,7 @@ test("formats, invalid input, recovery and theme", async ({ page }) => {
   await page.fill("#search", "rgb");
   await page.locator(".format").click();
   const file = await download(page, "PNG");
-  await page.click("nav a[href='#scan']");
+  await page.click("nav a[data-route='scan']");
   await page.setInputFiles("#file", file);
   await expect(page.locator(".result p")).toHaveText([
     "Layer one",
@@ -93,7 +93,7 @@ test("mobile navigation and sizing", async ({ page }) => {
   for (const width of [320, 390, 768, 1024]) {
     await page.setViewportSize({ width, height: 844 });
     for (const hash of ["generate", "scan", "formats"]) {
-      await page.click("nav a[href='#" + hash + "']");
+      await page.click("nav a[data-route='" + hash + "']");
       await expect(page.locator("#" + hash)).toBeVisible();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -124,7 +124,7 @@ test("camera consumes a live video track and releases it after decoding", async 
       value: async () => stream,
     });
   });
-  await page.click("nav a[href='#scan']");
+  await page.click("nav a[data-route='scan']");
   await page.click("#camera");
   await expect(page.locator(".result p")).toHaveText(expected.qrcode[0], {
     timeout: 10000,

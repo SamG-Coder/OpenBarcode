@@ -1,3 +1,8 @@
+[workspace]
+members = ["crates/stocktake"]
+exclude = ["vendor/anyd"]
+resolver = "3"
+
 [package]
 name = "openbarcode"
 version = "0.1.0"

@@ -1,0 +1,18 @@
+[package]
+name = "stocktake"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rust_xlsxwriter = { version = "0.105", features = ["wasm"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+csv = "1.4"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"

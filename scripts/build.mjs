@@ -7,6 +7,7 @@ mkdirSync("dist", { recursive: true });
 if (!process.argv.includes("--web-only")) {
   run("cargo", [
     "build",
+    "--workspace",
     "--locked",
     "--release",
     "--target",
@@ -19,6 +20,15 @@ if (!process.argv.includes("--web-only")) {
     "--out-dir",
     "dist",
   ]);
+  run("wasm-bindgen", [
+    "target/wasm32-unknown-unknown/release/stocktake.wasm",
+    "--target",
+    "web",
+    "--out-dir",
+    "dist",
+    "--out-name",
+    "tables",
+  ]);
 }
 for (const name of ["inter", "manrope"]) {
   copyFileSync(
@@ -30,10 +40,14 @@ for (const name of ["inter", "manrope"]) {
     "dist/" + name + ".woff2",
   );
 }
-for (const name of ["index.html", "style.css", "worker.js", "logo.svg"])
+for (const name of ["style.css", "worker.js", "logo.svg", "preview.png"])
   copyFileSync("web/" + name, "dist/" + name);
+copyFileSync("web/stock/stock.css", "dist/stock.css");
+copyFileSync("web/stock/table-worker.js", "dist/table-worker.js");
+const { generatePages } = await import("./pages.mjs");
+generatePages();
 await build({
-  entryPoints: ["web/app.js"],
+  entryPoints: { app: "web/app.js", stock: "web/stock/main.js" },
   bundle: true,
   splitting: true,
   format: "esm",
@@ -42,6 +56,7 @@ await build({
   outdir: "dist",
 });
 const notices = [
+  "idb",
   "lucide",
   "three",
   "@fontsource-variable/inter",

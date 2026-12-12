@@ -7,6 +7,8 @@ const types = {
   ".wasm": "application/wasm",
   ".css": "text/css",
   ".woff2": "font/woff2",
+  ".xml": "application/xml",
+  ".png": "image/png",
   ".svg": "image/svg+xml",
   ".txt": "text/plain",
 };
@@ -18,9 +20,14 @@ createServer(async (req, res) => {
       res.writeHead(301, { Location: "/OpenBarcode/" }).end();
       return;
     }
-    const name =
-      url.pathname.replace(/^\/(OpenBarcode\/)?/, "") || "index.html";
-    if (!/^[\w.-]+$/.test(name) || !types[extname(name)]) throw new Error();
+    const path = url.pathname.replace(/^\/(OpenBarcode\/)?/, "");
+    if (!/^(?:[a-z0-9-]+\/)?[\w.-]*$/i.test(path)) throw Error();
+    if (path && !path.endsWith("/") && !extname(path)) {
+      res.writeHead(301, { Location: url.pathname + "/" }).end();
+      return;
+    }
+    const name = path === "" || path.endsWith("/") ? path + "index.html" : path;
+    if (!types[extname(name)]) throw Error();
     const data = await readFile("dist/" + name);
     res
       .writeHead(200, {
