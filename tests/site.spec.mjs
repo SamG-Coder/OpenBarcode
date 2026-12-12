@@ -73,6 +73,22 @@ test("formats, invalid input, recovery and theme", async ({ page }) => {
   await page.click("#theme");
   await expect(page.locator("html")).toHaveClass("dark");
 });
+test("format links select a mode without sharing any input", async ({
+  page,
+}) => {
+  await page.click("footer a[href='#generate/rgbqr']");
+  await expect(page.locator("#data")).toHaveValue(
+    "Layer one\nLayer two\nLayer three",
+  );
+  await page.click("footer a[href='#generate/qrcode/stl']");
+  await expect(page.locator("#relief")).toBeVisible();
+  await page.fill("#data", "private-content");
+  await page.selectOption("#output", "SVG");
+  expect(new URL(page.url()).hash).toBe("#generate/qrcode/svg");
+  await page.reload();
+  await expect(page.locator("#data")).toHaveValue(expected.qrcode[0]);
+  await expect(page.locator("#output")).toHaveValue("SVG");
+});
 test("mobile navigation and sizing", async ({ page }) => {
   for (const width of [320, 390, 768, 1024]) {
     await page.setViewportSize({ width, height: 844 });
@@ -223,5 +239,5 @@ test("default SVGs, live frames and supported STL geometry", async ({
   }, expected);
   console.log("SVG and camera engine pass with binary STL checks", report);
   expect(report.failures).toEqual([]);
-  expect(report.printed).toBeGreaterThanOrEqual(154);
+  expect(report.printed).toBeGreaterThanOrEqual(156);
 });

@@ -269,12 +269,14 @@ fn read_triplets(
     let mut opening = true;
     let mut after_fnc1 = false;
     let (mut shift, mut upper) = (0u8, false);
+    let mut unlatched = false;
     let short = loop {
         let left = data.len() - *i;
         if left == 0 {
             break false;
         }
         if data[*i] == UNLATCH {
+            unlatched = true;
             *i += 1;
             break false;
         }
@@ -335,9 +337,13 @@ fn read_triplets(
             after_fnc1 = false;
         }
     };
-    // A lone Shift 1 pads out the last triplet; any other dangling shift cannot be
-    // written back.
-    if upper || shift > 1 {
+    // The datamatrix 0.3 writer also pads the final triplet before an explicit
+    // unlatch with Shift 2 or Shift 2 + Upper Shift. These encode no character.
+    // The Reed-Solomon check already succeeded. Keep rejecting truncated runs
+    // and dangling Shift 3. Re-encoding may choose different fill characters.
+    let padded = unlatched
+        && ((shift == 2 && !upper) || (shift == 0 && upper));
+    if (upper || shift > 1) && !padded {
         return Err(bad());
     }
     if opening || !cur.is_empty() {

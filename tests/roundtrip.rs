@@ -64,18 +64,42 @@ fn relief_roundtrips_without_an_embedded_payload() {
 
 #[test]
 fn relief_edges_pair_with_opposite_winding() {
-    let stl = generate("qrcode", "Watertight", &Settings::default(), "stl").unwrap();
-    let mut edges = HashMap::new();
-    for face in stl[84..].chunks_exact(50) {
-        let points: Vec<_> = face[12..48].chunks_exact(12).collect();
-        for i in 0..3 {
-            let a = points[i];
-            let b = points[(i + 1) % 3];
-            assert_ne!(a, b);
-            assert!(edges.insert((a, b), true).is_none());
+    for id in ["qrcode", "dotcode"] {
+        let stl = generate(id, "Watertight", &Settings::default(), "stl").unwrap();
+        let mut edges = HashMap::new();
+        for face in stl[84..].chunks_exact(50) {
+            let points: Vec<_> = face[12..48].chunks_exact(12).collect();
+            for i in 0..3 {
+                let a = points[i];
+                let b = points[(i + 1) % 3];
+                assert_ne!(a, b);
+                assert!(edges.insert((a, b), true).is_none());
+            }
         }
+        assert!(edges.keys().all(|&(a, b)| edges.contains_key(&(b, a))));
     }
-    assert!(edges.keys().all(|&(a, b)| edges.contains_key(&(b, a))));
+}
+
+#[test]
+fn datamatrix_text_fill_before_unlatch() {
+    // Fixed ECC 200 symbol from the datamatrix 0.3 writer. The last Text
+    // triplet ends in Shift 2, followed by explicit unlatch and ASCII padding.
+    let rows: [u16; 16] = [
+        0xaaaa, 0xe2fd, 0xd20a, 0xf32d, 0xb80a, 0x9e43, 0xff5a, 0x86c9, 0x897e, 0xa815, 0xd8ca,
+        0xda11, 0x9a8e, 0xcca5, 0x9f32, 0xffff,
+    ];
+    let image = image::RgbaImage::from_fn(96, 96, |x, y| {
+        let dark = (16..80).contains(&x)
+            && (16..80).contains(&y)
+            && rows[(y as usize - 16) / 4] & (0x8000 >> ((x - 16) / 4)) != 0;
+        if dark {
+            image::Rgba([0, 0, 0, 255])
+        } else {
+            image::Rgba([255; 4])
+        }
+    });
+    let results = scan_rgba(&image, 96, 96, false).unwrap();
+    assert_eq!(results[0].text, "OpenBarcode");
 }
 
 #[test]

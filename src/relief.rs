@@ -24,17 +24,46 @@ impl Mesh {
         self.triangle(a, b, c);
         self.triangle(a, c, d);
     }
+
+    /// Stitch a circular (16-sided) raised dot to the square plate cell.
+    /// Only the four original edges remain on the cell boundary.
+    fn dot(&mut self, plate: [V; 4], pitch: f32) {
+        let [x, y, _] = plate[0];
+        let center = [x + pitch / 2., y + pitch / 2., 2.4];
+        let ring = |r: f32, z| -> [V; 16] {
+            std::array::from_fn(|i| {
+                let angle = (i as f32 - 6.) * std::f32::consts::TAU / 16.;
+                [center[0] + r * angle.cos(), center[1] + r * angle.sin(), z]
+            })
+        };
+        let base = ring(0.44 * pitch, 1.6);
+        let top = ring(0.40 * pitch, 2.4);
+        for i in 0..16 {
+            let j = (i + 1) % 16;
+            let a = i / 4;
+            let b = (a + 1) % 4;
+            if i % 4 == 2 {
+                self.triangle(plate[a], plate[b], base[i]);
+            }
+            let corner = if i % 4 < 2 { a } else { b };
+            self.triangle(plate[corner], base[j], base[i]);
+            self.quad([base[i], base[j], top[j], top[i]]);
+            self.triangle(center, top[i], top[j]);
+        }
+    }
 }
 
-pub(crate) fn encode(grid: &Grid, s: &Settings) -> Vec<u8> {
+pub(crate) fn encode(grid: &Grid, s: &Settings) -> Result<Vec<u8>, String> {
     let pad = s.margin as usize;
     let (w, h) = (grid.w + 2 * pad, grid.h + 2 * pad);
     let pitch = if w.max(h) > 256 { 0.5 } else { 1. };
     let mut mesh = Mesh(vec![0; 84]);
-    mesh.0.reserve(
-        (4 * w * h + 4 * w + 4 * h + 8 * grid.cells.iter().filter(|&&c| c == s.foreground).count())
-            * 50,
-    );
+    let raised_count = grid.cells.iter().filter(|&&c| c == s.foreground).count();
+    let triangles = 4 * w * h + 4 * w + 4 * h + raised_count * if grid.dots { 66 } else { 8 };
+    if 84 + triangles * 50 > 32 * 1024 * 1024 {
+        return Err("Mesh exceeds 32 MiB. Reduce the data or quiet zone.".into());
+    }
+    mesh.0.reserve(triangles * 50);
     for y in 0..h {
         for x in 0..w {
             let row = h - y - 1;
@@ -56,7 +85,11 @@ pub(crate) fn encode(grid: &Grid, s: &Settings) -> Vec<u8> {
             let plate = corners(0., 1.6);
             let top = if raised { corners(0.05, 2.4) } else { plate };
             mesh.quad([base[3], base[2], base[1], base[0]]);
-            mesh.quad(top);
+            if raised && grid.dots {
+                mesh.dot(plate, pitch)
+            } else {
+                mesh.quad(top);
+            }
             for (i, edge) in [y == 0, x + 1 == w, y + 1 == h, x == 0]
                 .into_iter()
                 .enumerate()
@@ -65,7 +98,7 @@ pub(crate) fn encode(grid: &Grid, s: &Settings) -> Vec<u8> {
                 if edge {
                     mesh.quad([base[i], base[j], plate[j], plate[i]])
                 }
-                if raised {
+                if raised && !grid.dots {
                     mesh.quad([plate[i], plate[j], top[j], top[i]])
                 }
             }
@@ -73,7 +106,8 @@ pub(crate) fn encode(grid: &Grid, s: &Settings) -> Vec<u8> {
     }
     let count = ((mesh.0.len() - 84) / 50) as u32;
     mesh.0[80..84].copy_from_slice(&count.to_le_bytes());
-    mesh.0
+    debug_assert_eq!(count as usize, triangles);
+    Ok(mesh.0)
 }
 
 /// Project horizontal top facets of an upright, axis-aligned binary STL.
@@ -111,8 +145,7 @@ pub fn scan_stl(bytes: &[u8]) -> Result<Vec<Read>, String> {
     if size.iter().any(|&d| d <= 0.) {
         return Err(invalid.into());
     }
-    // Sample the relief at the module pitch. The two triangles on each
-    // plateau both cover the same cell and write the same value.
+    // Top facets on a plateau all project into the same module.
     // Each bottom facet spans exactly one module in both horizontal axes.
     let base = triangles
         .clone()

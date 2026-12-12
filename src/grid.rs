@@ -15,6 +15,7 @@ pub(crate) struct Grid {
     pub w: usize,
     pub h: usize,
     pub cells: Vec<[u8; 3]>,
+    pub dots: bool,
 }
 
 impl Grid {
@@ -34,6 +35,10 @@ impl Grid {
         };
         let grid = match pattern {
             Matrix(m) => Self::new(m.width(), m.height(), |x, y| ink(m.get(x, y))),
+            Dots(m) => Self {
+                dots: true,
+                ..Self::new(m.width(), m.height(), |x, y| ink(m.get(x, y)))
+            },
             Linear(p) => {
                 if p.total_width() > 512 {
                     return Err("The barcode exceeds 512 modules.".into());
@@ -205,6 +210,7 @@ impl Grid {
 
     fn new(w: usize, h: usize, pixel: impl Fn(usize, usize) -> [u8; 3]) -> Self {
         Self {
+            dots: false,
             w,
             h,
             cells: (0..w * h).map(|i| pixel(i % w, i / w)).collect(),
@@ -277,7 +283,7 @@ impl Grid {
                     .map_err(|e| e.to_string())?;
                 Ok(bytes)
             }
-            "stl" if w <= 512 && h <= 512 && w * h <= 54000 => Ok(crate::relief::encode(self, s)),
+            "stl" if w <= 512 && h <= 512 && w * h <= 54000 => crate::relief::encode(self, s),
             "stl" => Err(
                 "Reduce data or margin to fit the 256 mm print bed and 54,000 cell limit.".into(),
             ),

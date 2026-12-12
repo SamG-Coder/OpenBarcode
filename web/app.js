@@ -25,6 +25,8 @@ import {
   X,
   Check,
   Grid2x2,
+  Box,
+  Layers,
 } from "lucide";
 import { call, write } from "./engine.js";
 import { stop } from "./scan.js";
@@ -54,6 +56,8 @@ const icons = {
   X,
   Check,
   Grid2x2,
+  Box,
+  Layers,
 };
 const get = (id) => document.getElementById(id);
 const data = get("data"),
@@ -306,7 +310,10 @@ function buildShortcuts() {
           },
         );
         b.append(symbol, f.name);
-        b.onclick = () => select(id);
+        b.onclick = () => {
+          select(id);
+          updateLink();
+        };
       }
       return b;
     }),
@@ -361,15 +368,21 @@ function renderLibrary() {
       }
       b.append(label, group, flags);
       b.onclick = () => {
-        select(f.id);
-        if (get("support").value === "relief") {
-          output.value = "STL";
-          refresh();
-        }
-        location.hash = "generate";
+        location.hash =
+          "generate/" +
+          f.id +
+          (get("support").value === "relief" ? "/stl" : "");
       };
       return b;
     }),
+  );
+}
+// Link only to formats and output modes. Never put barcode content in URLs.
+function updateLink() {
+  history.replaceState(
+    null,
+    "",
+    "#generate/" + selected.id + "/" + output.value.toLowerCase(),
   );
 }
 function route() {
@@ -378,8 +391,15 @@ function route() {
     scan: "Barcode scanner",
     formats: "Barcode formats",
   };
-  const hash = location.hash.slice(1);
+  const [hash, id, requested] = location.hash.slice(1).split("/");
   const page = Object.hasOwn(names, hash) ? hash : "generate";
+  if (page === "generate" && find(id)) {
+    select(id);
+    const format = Object.hasOwn(types, requested) ? requested : "png";
+    output.value =
+      format === "stl" && !selected.relief ? "PNG" : format.toUpperCase();
+    refresh();
+  }
   get("title").textContent = names[page];
   for (const id of Object.keys(names)) get(id).hidden = id !== page;
   document.querySelectorAll("nav a").forEach((a) => {
@@ -391,13 +411,20 @@ function route() {
   window.scrollTo(0, 0);
 }
 function bind() {
-  get("reset").onclick = () => select(selected.id, true);
+  get("reset").onclick = () => {
+    select(selected.id, true);
+    updateLink();
+  };
   get("example").onclick = () => {
     data.value = selected.sample;
     refresh();
   };
-  for (const id of ["data", "scale", "height", "ecc", "output"])
+  for (const id of ["data", "scale", "height", "ecc"])
     get(id).oninput = refresh;
+  output.oninput = () => {
+    refresh();
+    updateLink();
+  };
   for (const key of ["fg", "bg"]) {
     const picker = get(key),
       input = get(key + "text");
